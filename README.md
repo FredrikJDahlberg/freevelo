@@ -1,0 +1,159 @@
+# FreeVelo
+
+<img src="assets/logo.png" alt="FreeVelo logo" width="400">
+
+Software for riding a smart trainer, written for and tested with the Tacx Flux 2 (firmware 3.3.45). Other trainers
+that support the standard Bluetooth Fitness Machine service may work, but have not been tried. It consists of two
+independent programs:
+
+| Program | What it is | Folder |
+|---|---|---|
+| Workout app | A Mac app for structured workouts | `app/` |
+| 3D ride | A browser prototype of a virtual ride up the Stelvio | `site/` |
+
+The workout app has been ridden on a Flux 2 in ERG and resistance modes. The Stelvio ride has connected to it and sent
+road simulation; a full ride has not been checked. [ISSUES.md](ISSUES.md) lists what is unverified, known defects,
+limitations and missing features.
+
+## Workout app
+
+<img src="assets/ramp-test.png" alt="The workout app during a ramp test in demo mode, showing power, the time left in the step, the workout graph and the list of steps" width="800">
+
+- Seven built-in workouts and a free ride, import of FIT workout files, and a workout editor with undo. Both lists of workouts can be dragged into the rider's own order.
+- A ramp test that estimates your FTP.
+- A workout graph that, during a ride with many short steps, widens them and scrolls along.
+- A power check for comparing the trainer with a power meter, following
+  [the test plan](TESTPLAN.md).
+- Send a workout to a Garmin Edge connected by USB.
+- VoiceOver descriptions of the ride, the workout graph and the editor.
+- ERG mode, where the trainer holds the target power, or resistance mode, where you reach it
+  with your gears.
+  In ERG mode a step starts light and rises to its target over 5 s once you pedal at 40 rpm.
+- FTP and seven power zones.
+- A countdown before each step, with beeps that can be turned off.
+- Auto-pause when you stop pedaling.
+- Heart rate from a Bluetooth strap.
+- Rides saved as FIT activity files, ready to export.
+
+### Build and run
+
+Needs macOS 14 or later and a Swift 6 toolchain.
+
+```sh
+cd app
+./build-app.sh && open build/FreeVelo.app
+```
+
+Run the app bundle rather than `swift run`, because macOS grants Bluetooth access only to an
+app that describes why it needs it.
+
+### Ride
+
+1. Connect your trainer from the toolbar, and a heart rate strap if you have one. The app
+   reconnects to them at the next launch. To try the app without a trainer, turn on **Demo**.
+2. Choose a workout in the sidebar. To check a trainer, start with **Trainer Check**.
+   **Connection Check** goes through reconnecting, auto-pause and the other connection checks,
+   with a note on each step saying what to do.
+3. Press **Start**.
+
+To ride without a workout, choose **Free Ride**. It lasts until you press **End**. In ERG mode,
+set the power the trainer holds in steps of 10 W; in resistance mode, set the resistance.
+
+To find your FTP, ride **Ramp Test**: the target rises by 20 W every minute. When you can no
+longer hold it, stop pedaling and press **End**. The app shows 75 % of your best minute as the
+estimate, which you can enter in Settings.
+
+To put a workout on a Garmin Edge, connect it with a USB cable, select the workout and choose
+**File → Send to …** with the device's name, or right-click the workout. Eject the device
+before unplugging it.
+
+Every command is also in the menu bar.
+
+| Key | Action |
+|---|---|
+| Space | Start, pause or resume |
+| ← → | Previous or next step |
+| ↑ ↓ | Intensity; in resistance mode the resistance; on a free ride in ERG the power; in a demo, also the power on a step without a target |
+| ⌘N | New workout |
+| ⇧⌘I | Import FIT files |
+| ⌘E | Edit the selected workout |
+| ⌘D | Duplicate and edit it |
+| ⌘Z and ⇧⌘Z | Undo and redo |
+| Return or ⌘S | Save in the workout editor |
+
+Settings (⌘,) holds your FTP, power zones, weight, auto-pause and countdown sounds.
+
+Your workouts and rides are stored in `~/Library/Application Support/FreeVelo`. What passes
+between the app and the trainer is logged in `~/Library/Logs/FreeVelo/trainer.log`.
+
+### Test
+
+```sh
+cd app
+swift test
+```
+
+The tests cover the platform-independent logic in `Sources/VeloCore`.
+
+## 3D ride
+
+A single web page for riding the climb from Bormio to Passo dello Stelvio, 21 km and 1555 m
+up, with the road's gradient simulated on the trainer. The road and the mountains are the real
+ones, with satellite images 10 m to the pixel: good for the distance, blurred close by. Along
+the road stand its 38 numbered hairpins, kilometre signs, tunnels and galleries, guardrails and
+stone walls, and the buildings, woods and rocks that the map records. It needs network access
+to load Three.js, and Web Bluetooth (Chrome) to connect a trainer.
+
+Build the landscape once, as [tools/route](tools/route/README.md) describes; without it the
+road hangs in an empty sky. The scenery is in the repository. Then, from the project root:
+
+```sh
+python3 -m http.server 8000 --directory site
+```
+
+Open <http://localhost:8000/>, set your weight, click **Connect Tacx Flux 2** and press
+**Start**. Without a trainer, turn on **Desk Sim** and set the power with ↑ and ↓.
+
+| Control | What it does |
+|---|---|
+| Space | Start, pause or resume |
+| Trainer Difficulty | How much of the grade the trainer reproduces. Lower it if you run out of gears; speed still follows the real grade. |
+| Start Over | Back to Bormio |
+| Disconnect | Releases the trainer to a flat road, which takes a few seconds. Use it before closing the page. |
+
+Your place on the climb is saved in the browser, so you can close the page and go on later.
+Desk Sim saves nothing. The page does not record rides; record on a bike computer if you want
+a file.
+
+The satellite images are for personal, non-commercial use. The
+logic is tested with [Bun](https://bun.sh): `bun test tests/web`.
+
+## Textures
+
+The textures in `site/textures/` are CC0: asphalt from Poly Haven ("Asphalt 02" by Rob
+Tuytel) and grass from ambientCG ("Grass 004").
+
+## License
+
+Copyright 2026 Fredrik Dahlberg
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with
+the License. You may obtain a copy of the License at
+
+https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on
+an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+specific language governing permissions and limitations under the License.
+
+[NOTICE](NOTICE) records the copyright and the third-party material, and §4(d) of the License obliges anyone
+redistributing FreeVelo to carry it forward. The License does not cover:
+
+- The route and scenery data in `site/routes/` and `site/scenery/`: © OpenStreetMap contributors,
+  [ODbL 1.0](https://www.openstreetmap.org/copyright), with elevation from TINITALY
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). See `tools/route/README.md`.
+- The textures in `site/textures/` (CC0, above).
+- The logos in `assets/` and `site/`, and the app icon, which are AI-generated.
+
+FreeVelo is not affiliated with Tacx, Garmin or Favero, whose names are used only to say which devices it works
+with.

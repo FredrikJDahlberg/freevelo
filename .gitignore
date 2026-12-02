@@ -1,0 +1,4 @@
+# The landscape is built locally (tools/route/README.md); its images may not be passed on freely.
+site/terrain/
+# Input data for the builders
+data/

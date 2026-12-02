@@ -1,0 +1,23 @@
+FreeVelo
+Copyright 2026 Fredrik Dahlberg
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party material, under its own licenses:
+
+- Route and scenery (site/routes/, site/scenery/): contains information from OpenStreetMap,
+  (c) OpenStreetMap contributors, made available under the Open Database License (ODbL) 1.0,
+  https://www.openstreetmap.org/copyright. A published database derived from it must be shared
+  under the same license.
+- Elevation: Tarquini S., Isola I., Favalli M., Battistini A., Dotta G. (2023), TINITALY/1.1,
+  INGV, CC BY 4.0, https://doi.org/10.13127/tinitaly/1.1, resampled and smoothed.
+- Textures (site/textures/), CC0: "Asphalt 02" by Rob Tuytel from Poly Haven, and "Grass 004"
+  from ambientCG.
+- Three.js 0.170.0, MIT, loaded from jsDelivr at run time and not included in this repository.
+
+The satellite images used by the landscape (EOxCloudless 2024, CC BY-NC-SA 4.0) are not part of
+this repository; tools/route/README.md says how to build the landscape for personal use.
+
+The logos (assets/logo.png, site/logo.png, app/Support/AppIcon.icns) are AI-generated and are
+not covered by the Apache License. The names Tacx, Garmin, Favero and Stelvio belong to their
+owners and are used only to describe compatibility and the route.

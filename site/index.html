@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreeVelo — Bormio to Passo dello Stelvio</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      user-select: none;
+    }
+    #canvas-container { position: fixed; inset: 0; }
+
+    .topbar {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 20;
+    }
+    .brand {
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(10px);
+      padding: 10px 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-weight: 700;
+      font-size: 1.1rem;
+      display: flex;
+      align-items: center;
+    }
+    .brand img { width: 28px; height: 28px; margin-right: 8px; }
+    .brand span { color: #38bdf8; }
+    .actions { display: flex; gap: 10px; }
+
+    button {
+      background: #38bdf8;
+      color: #0f172a;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: rgba(15, 23, 42, 0.85);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    button:disabled { opacity: 0.55; cursor: default; }
+
+    .hud {
+      position: fixed;
+      bottom: 38px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 12px;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(12px);
+      padding: 14px 20px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      z-index: 20;
+    }
+    .metric {
+      min-width: 92px;
+      text-align: center;
+      padding: 0 8px;
+      border-right: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .metric:last-child { border-right: none; }
+    .metric-label { font-size: 0.72rem; text-transform: uppercase; color: #94a3b8; }
+    .metric-value { font-size: 1.95rem; font-weight: 800; font-variant-numeric: tabular-nums; margin: 2px 0; }
+    .metric-unit { font-size: 0.75rem; color: #94a3b8; }
+    .grade-positive { color: #fb7185; }
+    .grade-negative { color: #34d399; }
+
+    .profile-box {
+      position: fixed;
+      top: 72px;
+      right: 16px;
+      width: 340px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 10px;
+      z-index: 20;
+    }
+    .profile-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      color: #94a3b8;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .profile-title:last-child { margin: 6px 0 0; }
+    #profileCanvas { width: 100%; height: 80px; display: block; }
+
+    .sidebar {
+      position: fixed;
+      top: 72px;
+      left: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      max-width: min(480px, calc(100vw - 390px));
+      z-index: 20;
+    }
+    .panel {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+    }
+    .settings { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+    .settings label { display: flex; align-items: center; gap: 6px; }
+    .settings input[type="number"] {
+      width: 64px;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 6px;
+      padding: 2px 6px;
+    }
+    .settings output { min-width: 3.5em; font-variant-numeric: tabular-nums; }
+
+    .attribution {
+      position: fixed;
+      left: 8px;
+      right: 8px;
+      bottom: 2px;
+      text-align: right;
+      font-size: 0.55rem;
+      line-height: 1.25;
+      color: #e2e8f0;
+      text-shadow: 0 0 3px #000;
+      z-index: 20;
+    }
+    .attribution a { color: inherit; }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="topbar">
+    <div class="brand"><img src="logo.png" alt="" />Free<span>Velo</span></div>
+    <div class="actions">
+      <button id="rideBtn" disabled>Start</button>
+      <button id="restartBtn" class="secondary" disabled>Start Over</button>
+      <button id="simBtn" class="secondary" disabled>Desk Sim: Off</button>
+      <button id="connectBtn">Connect Tacx Flux 2</button>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div class="panel" id="statusBar" role="status">Loading the route…</div>
+    <div class="panel settings">
+      <label>Weight <input id="weightInput" type="number" min="30" max="200" step="0.5" /> kg</label>
+      <label title="How much of the road's grade the trainer reproduces. Speed always follows the real grade.">
+        Trainer Difficulty <input id="difficultyInput" type="range" min="0" max="100" step="5" />
+        <output id="difficultyText"></output>
+      </label>
+    </div>
+  </div>
+
+  <div class="profile-box">
+    <div class="profile-title">
+      <span>Bormio – Stelvio</span>
+      <span id="remainingText"></span>
+    </div>
+    <canvas id="profileCanvas" width="640" height="160" role="img" aria-label="Elevation profile of the climb"></canvas>
+    <div class="profile-title">
+      <span id="climbedText"></span>
+      <span id="nextText"></span>
+    </div>
+  </div>
+
+  <div class="hud">
+    <div class="metric">
+      <div class="metric-label">Power</div>
+      <div class="metric-value" id="hudWatts">0</div>
+      <div class="metric-unit">W (<span id="hudWkg">0.0</span> W/kg)</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Cadence</div>
+      <div class="metric-value" id="hudCadence">0</div>
+      <div class="metric-unit">rpm</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Speed</div>
+      <div class="metric-value" id="hudSpeed">0.0</div>
+      <div class="metric-unit">km/h</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Grade</div>
+      <div class="metric-value" id="hudGrade">0.0%</div>
+      <div class="metric-unit">Slope</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Distance</div>
+      <div class="metric-value" id="hudDist">0.00</div>
+      <div class="metric-unit">of <span id="hudLength">–</span> km</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Altitude</div>
+      <div class="metric-value" id="hudAltitude">–</div>
+      <div class="metric-unit">m</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Time</div>
+      <div class="metric-value" id="hudTime">0:00:00</div>
+      <div class="metric-unit">Riding</div>
+    </div>
+  </div>
+
+  <div class="attribution">
+    Road © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL) ·
+    Elevation <a href="https://doi.org/10.13127/tinitaly/1.1" target="_blank" rel="noopener">TINITALY</a>, INGV
+    (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), smoothed
+    <div id="landscapeCredit"></div>
+  </div>
+
+  <script type="module">
+    import { Route, RideSession, cleanSettings, formatTime } from './ride.js';
+    import { TrainerLink, FTMS_SERVICE, CYCLING_POWER_SERVICE } from './trainer.js';
+
+    const ROUTE_URL = 'routes/bormio-stelvio.json';
+    const PROGRESS_KEY = 'freevelo.progress.bormio-stelvio';
+    const SETTINGS_KEY = 'freevelo.settings';
+    const SAVE_INTERVAL_MS = 5000;
+
+    const el = (id) => document.getElementById(id);
+    // Storage may be unavailable or full; the ride goes on without it.
+    const load = (key) => {
+      try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+    };
+    let storageProblem = null;
+    const store = (key, value) => {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+        storageProblem = null;
+      } catch (error) {
+        storageProblem = `Progress cannot be saved: ${error.message}`;
+      }
+    };
+
+    let settings = cleanSettings(load(SETTINGS_KEY));
+    // Desk Sim is a sandbox: it starts where the ride is, and turning it off goes back there.
+    const sim = { on: false, watts: 180, saved: null };
+    let route = null;
+    let ride = null;
+    let routeProblem = null;
+    let bluetoothProblem = null;
+    // Trouble with the landscape or the scenery, and the sources of both.
+    const sceneProblems = [];
+    const credits = new Set();
+
+    const link = new TrainerLink({
+      onChange: () => render(),
+      // Readings arrive even while the tab is hidden and its timers are slowed down.
+      onData: () => tick(),
+      log: (text) => console.log(text),
+    });
+
+    function source() {
+      if (sim.on) return { watts: sim.watts, cadence: sim.watts > 0 ? 88 : 0, available: true };
+      return { ...link.readings(), available: link.state === 'connected' };
+    }
+
+    let lastTick = performance.now();
+    let lastSave = 0;
+    let hadSource = false;
+    /** Moves the ride on by the time that has passed. Safe to call as often as liked. */
+    function tick() {
+      const now = performance.now();
+      // A long gap, as when the computer has slept, is not ridden.
+      const dt = Math.min((now - lastTick) / 1000, 2);
+      lastTick = now;
+      if (!ride) return;
+      const { watts, available } = source();
+      const before = ride.status;
+      if (hadSource && !available) ride.autoPause();
+      hadSource = available;
+      ride.advance(dt, watts, settings.riderKg);
+      link.setGrade(ride.trainerGrade(settings.difficulty));
+      link.pump();
+      if (ride.status !== before) {
+        save();
+        render();
+      } else if (ride.status === 'riding' && now - lastSave > SAVE_INTERVAL_MS) {
+        save();
+      }
+    }
+
+    function save() {
+      if (!ride || sim.on) return;
+      lastSave = performance.now();
+      store(PROGRESS_KEY, ride.snapshot());
+    }
+
+    function statusText() {
+      if (routeProblem) return routeProblem;
+      if (!ride) return 'Loading the route…';
+      const at = `${(ride.distance / 1000).toFixed(2)} km`;
+      let text;
+      if (ride.status === 'finished') {
+        text = `You reached Passo dello Stelvio in ${formatTime(ride.time)}.`;
+      } else if (ride.autoPaused) {
+        text = `Paused at ${at}: no power source. Pedal to go on once it is back.`;
+      } else if (ride.status === 'paused') {
+        text = `Paused at ${at}. Press Resume to go on.`;
+      } else if (!sim.on && link.state !== 'connected') {
+        text = 'Connect your trainer, or turn on Desk Sim.';
+      } else if (ride.status === 'ready') {
+        text = 'Press Start (Space) when you are ready.';
+      } else {
+        text = sim.on ? 'Riding.' : `Riding with ${link.name}.`;
+      }
+      if (sim.on) text += ' Desk Sim: ↑ / ↓ set the power. Nothing is saved.';
+      return [text, bluetoothProblem, link.message, storageProblem, ...sceneProblems].filter(Boolean).join(' ');
+    }
+
+    function render() {
+      el('statusBar').textContent = statusText();
+      const rideBtn = el('rideBtn');
+      rideBtn.disabled = !ride;
+      rideBtn.textContent = { ready: 'Start', riding: 'Pause', paused: 'Resume', finished: 'Ride Again' }[ride?.status ?? 'ready'];
+      el('restartBtn').disabled = !ride || ride.status === 'ready';
+      el('simBtn').disabled = !ride;
+      el('simBtn').textContent = sim.on ? `Desk Sim: ${sim.watts} W` : 'Desk Sim: Off';
+      const connectBtn = el('connectBtn');
+      connectBtn.disabled = link.state === 'releasing';
+      connectBtn.textContent = {
+        idle: 'Connect Tacx Flux 2', connecting: 'Cancel Connecting', connected: 'Disconnect', releasing: 'Releasing…',
+      }[link.state];
+    }
+
+    const profile = el('profileCanvas');
+    const profileCtx = profile.getContext('2d');
+    function drawProfile() {
+      const { width: w, height: h } = profile;
+      const low = route.elevations[0];
+      const high = route.elevations[route.elevations.length - 1];
+      const point = (d) => [(d / route.length) * w, h - 8 - ((route.at(d).y - low) / (high - low)) * (h - 24)];
+      const trace = (to) => {
+        profileCtx.beginPath();
+        for (let i = 0; i <= 200; i++) {
+          const d = (to * i) / 200;
+          if (i === 0) profileCtx.moveTo(...point(d)); else profileCtx.lineTo(...point(d));
+        }
+      };
+      const fill = (to, colour) => {
+        trace(to);
+        profileCtx.lineTo(point(to)[0], h);
+        profileCtx.lineTo(0, h);
+        profileCtx.closePath();
+        profileCtx.fillStyle = colour;
+        profileCtx.fill();
+      };
+      profileCtx.clearRect(0, 0, w, h);
+      fill(route.length, 'rgba(56, 189, 248, 0.2)');
+      fill(ride.distance, 'rgba(56, 189, 248, 0.45)');
+      trace(route.length);
+      profileCtx.strokeStyle = '#38bdf8';
+      profileCtx.lineWidth = 3;
+      profileCtx.stroke();
+      profileCtx.beginPath();
+      profileCtx.arc(...point(ride.distance), 9, 0, Math.PI * 2);
+      profileCtx.fillStyle = '#f43f5e';
+      profileCtx.fill();
+      profileCtx.strokeStyle = '#ffffff';
+      profileCtx.lineWidth = 3;
+      profileCtx.stroke();
+    }
+
+    function updateHud() {
+      if (!ride) return;
+      const { watts, cadence } = source();
+      const grade = ride.grade;
+      const altitude = route.at(ride.distance).y;
+      el('hudWatts').textContent = Math.round(watts);
+      el('hudWkg').textContent = (watts / settings.riderKg).toFixed(1);
+      el('hudCadence').textContent = cadence;
+      el('hudSpeed').textContent = (ride.speed * 3.6).toFixed(1);
+      const gradeEl = el('hudGrade');
+      gradeEl.textContent = `${grade > 0 ? '+' : ''}${grade.toFixed(1)}%`;
+      gradeEl.className = 'metric-value ' + (grade > 1.5 ? 'grade-positive' : grade < -1 ? 'grade-negative' : '');
+      el('hudDist').textContent = (ride.distance / 1000).toFixed(2);
+      el('hudAltitude').textContent = Math.round(altitude);
+      el('hudTime').textContent = formatTime(ride.time);
+      el('remainingText').textContent = `${((route.length - ride.distance) / 1000).toFixed(2)} km to go`;
+      el('climbedText').textContent = `${Math.round(altitude - route.elevations[0])} m climbed`;
+      const ahead = Math.min(1000, route.length - ride.distance);
+      el('nextText').textContent = ahead < 1 ? ''
+        : `Next ${ahead < 999 ? Math.round(ahead) + ' m' : 'km'}: ${(((route.at(ride.distance + ahead).y - altitude) / ahead) * 100).toFixed(1)}%`;
+      drawProfile();
+    }
+
+    // Buttons drop focus after a click, so that Space then starts and pauses the ride.
+    const onClick = (id, action) => el(id).addEventListener('click', () => {
+      el(id).blur();
+      action();
+      render();
+      updateHud();
+    });
+
+    function toggleRide() {
+      ride.toggle();
+      save();
+    }
+    onClick('rideBtn', toggleRide);
+    onClick('restartBtn', () => {
+      if (!window.confirm('Start the climb again from Bormio? Your progress will be lost.')) return;
+      ride.restart();
+      save();
+    });
+    onClick('simBtn', () => {
+      if (sim.on) {
+        sim.on = false;
+        ride.restore(sim.saved);
+      } else {
+        save();
+        sim.saved = ride.snapshot();
+        sim.on = true;
+      }
+      hadSource = source().available;
+    });
+    onClick('connectBtn', async () => {
+      bluetoothProblem = null;
+      if (link.state !== 'idle') {
+        link.disconnect();
+        return;
+      }
+      if (!navigator.bluetooth) {
+        bluetoothProblem = 'Web Bluetooth is not available. Open http://localhost:8000 in Chrome.';
+        return;
+      }
+      try {
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ services: [FTMS_SERVICE] }],
+          optionalServices: [CYCLING_POWER_SERVICE],
+        });
+        await link.connect(device);
+      } catch (error) {
+        // Closing the chooser is not a fault.
+        if (error.name !== 'NotFoundError') bluetoothProblem = `Bluetooth error: ${error.message}`;
+        render();
+      }
+    });
+
+    const weightInput = el('weightInput');
+    const difficultyInput = el('difficultyInput');
+    function showSettings() {
+      weightInput.value = settings.riderKg;
+      difficultyInput.value = Math.round(settings.difficulty * 100);
+      el('difficultyText').textContent = `${difficultyInput.value} %`;
+    }
+    function changeSettings(change) {
+      settings = cleanSettings({ ...settings, ...change });
+      store(SETTINGS_KEY, settings);
+    }
+    weightInput.addEventListener('change', () => {
+      // An emptied field keeps the old weight.
+      if (Number.isFinite(weightInput.valueAsNumber)) changeSettings({ riderKg: weightInput.valueAsNumber });
+      showSettings();
+    });
+    difficultyInput.addEventListener('input', () => {
+      changeSettings({ difficulty: difficultyInput.valueAsNumber / 100 });
+      showSettings();
+    });
+
+    window.addEventListener('keydown', (event) => {
+      // Fields, buttons and links keep their own keys.
+      if (!ride || event.target.closest?.('input, button, a')) return;
+      if (event.code === 'Space') {
+        event.preventDefault();
+        if (!event.repeat) toggleRide();
+      } else if (sim.on && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        event.preventDefault();
+        sim.watts = Math.max(0, Math.min(800, sim.watts + (event.key === 'ArrowUp' ? 20 : -20)));
+      } else {
+        return;
+      }
+      render();
+      updateHud();
+    });
+
+    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+    window.addEventListener('beforeunload', (event) => {
+      if (ride?.status === 'riding') event.preventDefault();
+    });
+
+    async function loadRoute() {
+      const response = await fetch(ROUTE_URL);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      route = new Route(await response.json());
+      ride = new RideSession(route);
+      ride.restore(load(PROGRESS_KEY));
+      el('hudLength').textContent = (route.length / 1000).toFixed(2);
+      render();
+      updateHud();
+      return { route, ride, tick };
+    }
+
+    // The 3D scene is a script of its own, so that the ride works even if Three.js cannot load.
+    window.freeVelo = {
+      ready: loadRoute(),
+      report(problem) {
+        sceneProblems.push(problem);
+        render();
+      },
+      /** Credits the sources of what is drawn, as their licences ask. */
+      credit(sources) {
+        for (const source of sources) credits.add(source);
+        el('landscapeCredit').textContent = [...credits].join(' · ');
+      },
+    };
+    window.freeVelo.ready.catch((error) => {
+      routeProblem = `Could not load the route: ${error.message}. Open the page over HTTP.`;
+      render();
+    });
+    showSettings();
+    render();
+    setInterval(tick, 100);
+    setInterval(updateHud, 200);
+  </script>
+
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+    import { Landscape, TileStore, tileShape } from './terrain.js';
+    import { parsePlaced, sweep } from './scenery.js';
+    import { addRoadside, addScenery, stoneTexture } from './scenery-view.js';
+
+    const { route, ride, tick } = await window.freeVelo.ready;
+
+    const scene = new THREE.Scene();
+    // The sky and sun are drawn first, round the camera, and the world over them.
+    const backdrop = new THREE.Scene();
+    // The sky's horizon colour is also the fog's, so that far mountains fade into it.
+    const HORIZON = new THREE.Color(0xc9dcec);
+    scene.fog = new THREE.FogExp2(HORIZON, 0.000055);
+    // Near enough for the cockpit, far enough for the mountains; the log depth buffer keeps that range precise.
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 40000);
+    const backdropCamera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 10, 12000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.autoClear = false;
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x3f4a2a, 0.9));
+    // The sun 48° up in the south-east, as in late morning.
+    const SUN_DIR = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(42), THREE.MathUtils.degToRad(45));
+    // The light follows the rider (see animate), so its shadow box only needs to cover the nearby scene.
+    const sunLight = new THREE.DirectionalLight(0xfff1dc, 2.4);
+    sunLight.position.copy(SUN_DIR).multiplyScalar(300);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 700;
+    sunLight.shadow.camera.left = -60;
+    sunLight.shadow.camera.right = 60;
+    sunLight.shadow.camera.top = 60;
+    sunLight.shadow.camera.bottom = -60;
+    scene.add(sunLight);
+    scene.add(sunLight.target);
+
+    // Sky dome: deep blue overhead, pale at the horizon, warm round the sun.
+    const ZENITH = new THREE.Color(0x4f95dc);
+    const SUN_GLOW = new THREE.Color(0xfff4e0);
+    const skyGeo = new THREE.SphereGeometry(11000, 64, 32);
+    const skyColors = [];
+    const skyDir = new THREE.Vector3();
+    for (let i = 0; i < skyGeo.attributes.position.count; i++) {
+      skyDir.fromBufferAttribute(skyGeo.attributes.position, i).normalize();
+      const c = HORIZON.clone().lerp(ZENITH, Math.max(0, skyDir.y) ** 0.6);
+      c.lerp(SUN_GLOW, 0.7 * Math.max(0, skyDir.dot(SUN_DIR)) ** 12);
+      skyColors.push(c.r, c.g, c.b);
+    }
+    skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(skyColors, 3));
+    const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({
+      vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false
+    }));
+    sky.renderOrder = -1;
+    backdrop.add(sky);
+
+    // The sun's disc and glare, just inside the sky dome along the light's direction.
+    const sunCanvas = document.createElement('canvas');
+    sunCanvas.width = sunCanvas.height = 128;
+    const sunCtx = sunCanvas.getContext('2d');
+    const glare = sunCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    glare.addColorStop(0, 'rgba(255, 255, 248, 1)');
+    glare.addColorStop(0.08, 'rgba(255, 250, 232, 1)');
+    glare.addColorStop(0.12, 'rgba(255, 228, 176, 0.6)');
+    glare.addColorStop(0.4, 'rgba(255, 205, 145, 0.15)');
+    glare.addColorStop(1, 'rgba(255, 195, 125, 0)');
+    sunCtx.fillStyle = glare;
+    sunCtx.fillRect(0, 0, 128, 128);
+    const sunTex = new THREE.CanvasTexture(sunCanvas);
+    sunTex.colorSpace = THREE.SRGBColorSpace;
+    const SUN_DISTANCE = 10500;
+    const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: sunTex, fog: false, depthWrite: false, blending: THREE.AdditiveBlending
+    }));
+    // About 1.5° of disc inside 9° of glare.
+    sunSprite.scale.setScalar(SUN_DISTANCE * Math.tan(THREE.MathUtils.degToRad(9)));
+    sunSprite.position.copy(SUN_DIR).multiplyScalar(SUN_DISTANCE);
+    backdrop.add(sunSprite);
+
+    const ROAD_WIDTH = 6;
+    const ROAD_LIFT = 0.05;
+    // The walls reach well under the ground, which is bent to meet the road.
+    const WALL_DEPTH = 12;
+    const UP = new THREE.Vector3(0, 1, 0);
+    const pointCount = route.distances.length;
+    /** The unit vector to the rider's right at a point of the route. */
+    function rightAt(i) {
+      const a = Math.max(0, i - 1);
+      const b = Math.min(pointCount - 1, i + 1);
+      // The way ahead, crossed with up.
+      return new THREE.Vector3(route.zs[a] - route.zs[b], 0, route.xs[b] - route.xs[a]).normalize();
+    }
+
+    // Materials keep a plain colour until their photo loads, and if it can't (Chrome won't load textures from file://).
+    const textureLoader = new THREE.TextureLoader();
+    function loadTexture(url, material, apply) {
+      textureLoader.load(url, (tex) => {
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        apply(tex);
+        material.needsUpdate = true;
+      });
+    }
+
+    // ---- The landscape: the real mountains, loaded in tiles as the rider goes.
+
+    // Sentinel-2 pixels are 10 m across, wider than the road, so near the camera the grass
+    // photo gives the ground its grain.
+    const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    white.needsUpdate = true;
+    const grain = { value: white };
+    // ambientCG "Grass 004", CC0: the photo covers 1.4 m.
+    loadTexture('textures/grass004_color_1k.jpg', {}, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      grain.value = tex;
+    });
+    function groundMaterial(image) {
+      const material = new THREE.MeshBasicMaterial({ map: image, side: THREE.DoubleSide });
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.grain = grain;
+        shader.vertexShader = 'varying vec3 groundPlace;\n' + shader.vertexShader.replace(
+          '#include <project_vertex>',
+          '#include <project_vertex>\n  groundPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        shader.fragmentShader = 'uniform sampler2D grain;\nvarying vec3 groundPlace;\n' + shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          {
+            // The images are dark: lift the shadows without washing out rock and snow.
+            diffuseColor.rgb = pow(diffuseColor.rgb, vec3(0.82));
+            // Light and shade from the photo at two sizes, around its average, fading with distance.
+            float mean = max(textureLod(grain, vec2(0.5), 16.0).g, 0.001);
+            float fine = texture2D(grain, groundPlace.xz / 1.4).g / mean;
+            float broad = texture2D(grain, groundPlace.xz / 17.0).g / mean;
+            float near = 1.0 - smoothstep(30.0, 350.0, distance(groundPlace, cameraPosition));
+            diffuseColor.rgb *= mix(1.0, clamp(mix(1.0, fine, 0.45) * mix(1.0, broad, 0.4), 0.7, 1.3), near);
+          }`);
+      };
+      return material;
+    }
+
+    let terrain = null;
+    async function loadLandscape() {
+      const response = await fetch('terrain/manifest.json');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const land = new Landscape(await response.json());
+      // One image and material to each root tile, shared by all the tiles inside it.
+      const materials = new Map();
+      const materialFor = (key) => {
+        if (!materials.has(key)) {
+          const loading = textureLoader.loadAsync(`terrain/img/${key}.jpg`).then((tex) => {
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            return groundMaterial(tex);
+          });
+          loading.catch(() => materials.delete(key));
+          materials.set(key, loading);
+        }
+        return materials.get(key);
+      };
+      terrain = new TileStore(land, {
+        async load(name) {
+          const [heights, material] = await Promise.all([
+            fetch(`terrain/h/${name}.bin`).then((r) => {
+              if (!r.ok) throw new Error(`tile ${name}: HTTP ${r.status}`);
+              return r.arrayBuffer();
+            }),
+            materialFor(land.imageOf(name)),
+          ]);
+          const shape = tileShape(land, name, new Uint16Array(heights));
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(shape.positions, 3));
+          geo.setAttribute('uv', new THREE.BufferAttribute(shape.uvs, 2));
+          geo.setIndex(new THREE.BufferAttribute(shape.indices, 1));
+          const mesh = new THREE.Mesh(geo, material);
+          const corner = land.corner(name);
+          mesh.position.set(corner.east - route.origin.east, 0, route.origin.north - corner.north);
+          mesh.visible = false;
+          scene.add(mesh);
+          return mesh;
+        },
+        release(mesh) {
+          scene.remove(mesh);
+          mesh.geometry.dispose();
+        },
+        onError: (error) => console.warn(`Landscape: ${error.message}`),
+      });
+      window.freeVelo.credit(land.attribution);
+    }
+    loadLandscape().catch((error) => window.freeVelo.report(
+      `No landscape (${error.message}). Build it as tools/route/README.md says.`));
+
+    // ---- Road, with walls under its edges, in pieces so that only those in view are drawn.
+
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+    // Poly Haven "Asphalt 02" by Rob Tuytel, CC0: the photo covers about 3 m × 3 m.
+    const ASPHALT_METRES = 3;
+    loadTexture('textures/asphalt_02_diff_1k.jpg', roadMat, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      roadMat.map = tex;
+      roadMat.color.set(0xffffff);
+    });
+    loadTexture('textures/asphalt_02_nor_gl_1k.jpg', roadMat, (tex) => { roadMat.normalMap = tex; });
+    const stone = stoneTexture(THREE);
+    // The faint glow keeps walls that face away from the sun from turning black.
+    const wallMat = new THREE.MeshStandardMaterial({ map: stone, color: 0xd6cfc0, emissive: 0x24211c, roughness: 1, side: THREE.DoubleSide });
+    const STONE_METRES = 4;
+    // A bridge shows only the edge of its deck.
+    const DECK_DEPTH = 1.2;
+    const onBridge = (d) => route.sections.some((s) => s.kind === 'bridge' && d >= s.start && d <= s.end);
+    const dashGeo = new THREE.BoxGeometry(0.18, 0.04, 1.8);
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xd6dadf, side: THREE.DoubleSide });
+    const dummy = new THREE.Object3D();
+    function addRibbon(positions, uvs, material) {
+      const indices = [];
+      for (let k = 0; k < positions.length / 6 - 1; k++) {
+        const base = k * 2;
+        indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      if (uvs) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+    }
+    const PIECE = 100; // points, about 500 m
+    for (let first = 0; first < pointCount - 1; first += PIECE) {
+      const last = Math.min(first + PIECE, pointCount - 1);
+      const surface = [];
+      const uvs = [];
+      const walls = [[], []];
+      const wallUvs = [];
+      for (let i = first; i <= last; i++) {
+        const right = rightAt(i);
+        const y = route.elevations[i] + ROAD_LIFT;
+        [-1, 1].forEach((way, k) => {
+          const x = route.xs[i] + (right.x * way * ROAD_WIDTH) / 2;
+          const z = route.zs[i] + (right.z * way * ROAD_WIDTH) / 2;
+          surface.push(x, y, z);
+          walls[k].push(x, y, z, x, y - (onBridge(route.distances[i]) ? DECK_DEPTH : WALL_DEPTH), z);
+        });
+        const v = route.distances[i] / ASPHALT_METRES;
+        uvs.push(0, v, ROAD_WIDTH / ASPHALT_METRES, v);
+        const along = route.distances[i] / STONE_METRES;
+        const depth = (onBridge(route.distances[i]) ? DECK_DEPTH : WALL_DEPTH) / STONE_METRES;
+        wallUvs.push(along, 0, along, -depth);
+      }
+      addRibbon(surface, uvs, roadMat);
+      for (const wall of walls) addRibbon(wall, wallUvs, wallMat);
+      // A white line along each edge.
+      for (const side of [-1, 1]) {
+        const line = sweep(route, route.distances[first], route.distances[last],
+          [[side * 2.82 - 0.06, ROAD_LIFT + 0.015], [side * 2.82 + 0.06, ROAD_LIFT + 0.015]], 5);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(line.positions, 3));
+        geo.setIndex(line.indices);
+        scene.add(new THREE.Mesh(geo, edgeMat));
+      }
+
+      const from = route.distances[first];
+      const count = Math.floor((route.distances[last] - from) / 6);
+      const dashes = new THREE.InstancedMesh(dashGeo, dashMat, count);
+      for (let k = 0; k < count; k++) {
+        const d = from + k * 6 + 3;
+        const pt = route.at(d);
+        const ahead = route.at(d + 1);
+        dummy.position.set(pt.x, pt.y + ROAD_LIFT + 0.02, pt.z);
+        dummy.lookAt(ahead.x, ahead.y + ROAD_LIFT + 0.02, ahead.z);
+        dummy.updateMatrix();
+        dashes.setMatrixAt(k, dummy.matrix);
+      }
+      scene.add(dashes);
+    }
+
+    // ---- Start and finish: a line across the road under a named banner.
+
+    function addArch(x, y, z, ahead, text) {
+      const arch = new THREE.Group();
+      arch.position.set(x, y, z);
+      arch.lookAt(x + ahead.x, y, z + ahead.z);
+      const postMat = new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.6 });
+      for (const way of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 6, 10), postMat);
+        post.position.set(way * (ROAD_WIDTH / 2 + 0.5), 2, 0);
+        post.castShadow = true;
+        arch.add(post);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 144;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#be123c';
+      ctx.fillRect(0, 0, 1024, 144);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 72px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 512, 76, 990);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const banner = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH + 1.3, 1),
+        new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+      banner.position.y = 4.4;
+      banner.rotation.y = Math.PI; // read from the side the rider comes from
+      const line = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH, 0.04, 0.5), dashMat);
+      line.position.y = ROAD_LIFT;
+      arch.add(banner, line);
+      scene.add(arch);
+    }
+    {
+      const heading = (from, to) => {
+        const a = route.at(from);
+        const b = route.at(to);
+        return new THREE.Vector3(b.x - a.x, 0, b.z - a.z).normalize();
+      };
+      const start = route.at(14);
+      addArch(start.x, start.y, start.z, heading(10, 18), 'BORMIO');
+      // Just past the finish, so that it is in view when the rider stops, on a short level run-off.
+      const end = route.at(route.length);
+      const ahead = heading(route.length - 8, route.length);
+      const runOff = [];
+      for (const along of [0, 14]) {
+        for (const way of [-1, 1]) {
+          runOff.push(
+            end.x + ahead.x * along - (ahead.z * way * ROAD_WIDTH) / 2,
+            end.y + ROAD_LIFT,
+            end.z + ahead.z * along + (ahead.x * way * ROAD_WIDTH) / 2
+          );
+        }
+      }
+      const v = route.length / ASPHALT_METRES;
+      addRibbon(runOff, [0, v, ROAD_WIDTH / ASPHALT_METRES, v, 0, v + 14 / ASPHALT_METRES, ROAD_WIDTH / ASPHALT_METRES, v + 14 / ASPHALT_METRES], roadMat);
+      for (const k of [0, 3]) {
+        const [x0, y, z0, x1, , z1] = [...runOff.slice(k, k + 3), ...runOff.slice(k + 6, k + 9)];
+        addRibbon([x0, y, z0, x0, y - 4, z0, x1, y, z1, x1, y - 4, z1], null, wallMat);
+      }
+      addArch(end.x + ahead.x * 9, end.y, end.z + ahead.z * 9, ahead, 'PASSO DELLO STELVIO');
+    }
+
+    // ---- What stands along the road: signs and tunnels from the route, the rest as built.
+
+    let updateScenery = null;
+    async function loadScenery() {
+      const fetched = async (path) => {
+        const response = await fetch(path);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response;
+      };
+      let scenery = null;
+      let placed = null;
+      let problem = null;
+      try {
+        scenery = await (await fetched('scenery/scenery.json')).json();
+        if (scenery.version !== 1) throw new Error(`unknown scenery version ${scenery.version}`);
+        placed = parsePlaced(await (await fetched('scenery/placed.bin')).arrayBuffer(), scenery.placed);
+      } catch (error) {
+        problem = error;
+      }
+      addRoadside({ THREE, scene, route, openSides: scenery?.openSides });
+      if (problem) throw problem;
+      updateScenery = addScenery({ THREE, scene, route, stone, scenery, placed });
+      window.freeVelo.credit([scenery.attribution]);
+    }
+    loadScenery().catch((error) => window.freeVelo.report(
+      `No scenery (${error.message}). Build it as tools/route/README.md says.`));
+
+    // First-person cockpit. The group is aimed down the road by lookAt, so +z is forward and the origin is on the
+    // road surface; sizes are a medium road bike's, in metres.
+    const cyclist = new THREE.Group();
+    const v = (x, y, z) => new THREE.Vector3(x, y, z);
+    function orientBetween(mesh, a, b) {
+      const dir = new THREE.Vector3().subVectors(b, a);
+      mesh.position.copy(a).add(b).multiplyScalar(0.5);
+      mesh.quaternion.setFromUnitVectors(UP, dir.normalize());
+      return mesh;
+    }
+    // A tapered tube from a (radius rA) to b (radius rB), and a round-ended one.
+    const strut = (a, b, rA, rB, material) =>
+      orientBetween(new THREE.Mesh(new THREE.CylinderGeometry(rB, rA, a.distanceTo(b), 16), material), a, b);
+    const capsule = (a, b, r, material) =>
+      orientBetween(new THREE.Mesh(new THREE.CapsuleGeometry(r, a.distanceTo(b), 4, 12), material), a, b);
+    function ball(at, r, material, scale = [1, 1, 1]) {
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), material);
+      mesh.position.copy(at);
+      mesh.scale.set(...scale);
+      return mesh;
+    }
+
+    // Sky over ground for the cockpit's paint, carbon and metal to reflect.
+    const envScene = new THREE.Scene();
+    const envGeo = new THREE.SphereGeometry(1, 32, 16);
+    const envColors = [];
+    for (let i = 0; i < envGeo.attributes.position.count; i++) {
+      const c = new THREE.Color(0x4a5a3a).lerp(new THREE.Color(0x9fd3f5),
+        THREE.MathUtils.smoothstep(envGeo.attributes.position.getY(i), -0.2, 0.3));
+      envColors.push(c.r, c.g, c.b);
+    }
+    envGeo.setAttribute('color', new THREE.Float32BufferAttribute(envColors, 3));
+    envScene.add(new THREE.Mesh(envGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    const envMap = new THREE.PMREMGenerator(renderer).fromScene(envScene).texture;
+
+    const paintMat = new THREE.MeshPhysicalMaterial({
+      color: 0x9f1239, metalness: 0.3, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.08, envMap
+    });
+    const carbonMat = new THREE.MeshPhysicalMaterial({
+      color: 0x111113, roughness: 0.35, clearcoat: 0.7, clearcoatRoughness: 0.15, envMap
+    });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.9, roughness: 0.3, envMap });
+    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.8 });
+    const tyreMat = new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.9 });
+    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x1f2024, roughness: 0.85 });
+    const gloveBackMat = new THREE.MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.7 });
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x0c4a6e, roughness: 0.8 });
+    // Bar tape: one wrap per tile, its overlap seam running corner to corner so it spirals round the bar.
+    const tapeCanvas = document.createElement('canvas');
+    tapeCanvas.width = tapeCanvas.height = 64;
+    const tapeCtx = tapeCanvas.getContext('2d');
+    tapeCtx.fillStyle = '#1e1e1e';
+    tapeCtx.fillRect(0, 0, 64, 64);
+    for (const dx of [-64, 0, 64]) {
+      tapeCtx.strokeStyle = '#0b0b0b';
+      tapeCtx.lineWidth = 5;
+      tapeCtx.beginPath();
+      tapeCtx.moveTo(dx, 64);
+      tapeCtx.lineTo(dx + 64, 0);
+      tapeCtx.stroke();
+      tapeCtx.strokeStyle = '#2c2c2c';
+      tapeCtx.lineWidth = 2;
+      tapeCtx.beginPath();
+      tapeCtx.moveTo(dx + 5, 64);
+      tapeCtx.lineTo(dx + 69, 0);
+      tapeCtx.stroke();
+    }
+    const tapeTex = new THREE.CanvasTexture(tapeCanvas);
+    tapeTex.wrapS = tapeTex.wrapT = THREE.RepeatWrapping;
+    tapeTex.colorSpace = THREE.SRGBColorSpace;
+    const tapeMat = new THREE.MeshStandardMaterial({ map: tapeTex, roughness: 0.9 });
+
+    const cockpit = new THREE.Group();
+    // Frame front: head tube on a 73° steering axis, spacers, steerer clamp, stem and faceplate; top and down tubes.
+    const headTop = v(0, 0.83, 0.38);
+    const headBottom = v(0, 0.687, 0.424);
+    cockpit.add(
+      strut(headBottom, headTop, 0.031, 0.024, paintMat),
+      strut(v(0, 0.8, 0.4), v(0, 0.74, -0.13), 0.022, 0.02, paintMat),
+      strut(v(0, 0.7, 0.42), v(0, 0.27, 0), 0.028, 0.026, paintMat),
+      strut(headTop, v(0, 0.847, 0.375), 0.0195, 0.0195, carbonMat),
+      strut(v(0, 0.846, 0.375), v(0, 0.886, 0.363), 0.021, 0.021, carbonMat),
+      strut(v(0, 0.866, 0.372), v(0, 0.85, 0.465), 0.018, 0.017, carbonMat),
+      strut(v(-0.026, 0.85, 0.47), v(0.026, 0.85, 0.47), 0.021, 0.021, carbonMat)
+    );
+    // Fork and front wheel; the tyre touches the road.
+    const axle = v(0, 0.349, 0.58);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.035, 0.055), paintMat);
+    crown.position.set(0, 0.672, 0.43);
+    cockpit.add(crown);
+    for (const s of [-1, 1]) cockpit.add(strut(v(s * 0.042, 0.66, 0.435), v(s * 0.052, axle.y, axle.z), 0.016, 0.01, paintMat));
+    const frontWheel = new THREE.Group();
+    frontWheel.position.copy(axle);
+    const wheelParts = new THREE.Group();
+    wheelParts.rotation.y = Math.PI / 2;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.305, 0.02, 10, 96), carbonMat);
+    rim.scale.z = 0.65;
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 16), metalMat);
+    hub.rotation.x = Math.PI / 2;
+    const spokePoints = [];
+    for (let k = 0; k < 20; k++) {
+      const a = (k / 20) * Math.PI * 2;
+      spokePoints.push(Math.cos(a) * 0.02, Math.sin(a) * 0.02, k % 2 ? 0.03 : -0.03, Math.cos(a) * 0.29, Math.sin(a) * 0.29, 0);
+    }
+    const spokeGeo = new THREE.BufferGeometry();
+    spokeGeo.setAttribute('position', new THREE.Float32BufferAttribute(spokePoints, 3));
+    wheelParts.add(
+      new THREE.Mesh(new THREE.TorusGeometry(0.335, 0.014, 12, 96), tyreMat),
+      rim,
+      hub,
+      new THREE.LineSegments(spokeGeo, new THREE.LineBasicMaterial({ color: 0x3f3f46 }))
+    );
+    frontWheel.add(wheelParts);
+    cockpit.add(frontWheel);
+
+    // Drop bar: 42 cm wide, 80 mm reach, 125 mm drop, taped end to end.
+    const barSide = [
+      [0.1, 0.85, 0.47], [0.17, 0.85, 0.475], [0.2, 0.852, 0.495], [0.21, 0.856, 0.53], [0.21, 0.858, 0.565],
+      [0.211, 0.845, 0.6], [0.212, 0.8, 0.62], [0.213, 0.755, 0.605], [0.214, 0.73, 0.575], [0.216, 0.725, 0.53],
+      [0.218, 0.725, 0.48]
+    ];
+    const barPath = new THREE.CatmullRomCurve3([
+      ...barSide.slice().reverse().map(([x, y, z]) => v(-x, y, z)),
+      v(0, 0.85, 0.47),
+      ...barSide.map(([x, y, z]) => v(x, y, z))
+    ], false, 'centripetal');
+    tapeTex.repeat.set(barPath.getLength() / 0.025, 1);
+    cockpit.add(new THREE.Mesh(new THREE.TubeGeometry(barPath, 240, 0.0125, 12), tapeMat));
+
+    for (const s of [-1, 1]) {
+      const x = s * 0.211;
+      // Bar-end plug, brake hood with its raised horn, and the lever curving down in front of the drop.
+      cockpit.add(
+        strut(v(s * 0.218, 0.725, 0.484), v(s * 0.218, 0.725, 0.474), 0.0135, 0.0135, rubberMat),
+        strut(v(x, 0.866, 0.545), v(x, 0.893, 0.622), 0.019, 0.017, rubberMat),
+        ball(v(x, 0.866, 0.545), 0.019, rubberMat),
+        ball(v(x, 0.9, 0.628), 0.02, rubberMat, [0.9, 1.2, 1]),
+        new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+          v(x, 0.885, 0.64), v(s * 0.213, 0.84, 0.658), v(s * 0.216, 0.785, 0.645), v(s * 0.219, 0.745, 0.62)
+        ]), 24, 0.007, 8), carbonMat)
+      );
+      // Gloved hand on the hood, built in its own frame (o: outward, y: up, z: along the fingers) and turned so the
+      // knuckles point forward and out: back of the hand on top, fingers curled over the outside of the hood with
+      // the index finger hooked over the lever, thumb round the inside.
+      const hand = new THREE.Group();
+      hand.position.set(s * 0.214, 0.9, 0.572);
+      hand.rotation.set(-0.33, s * 0.35, 0, 'YXZ');
+      const h = (o, y, z) => v(s * o, y, z);
+      const backOfHand = ball(h(0.004, 0.012, -0.012), 1, gloveBackMat, [0.042, 0.017, 0.05]);
+      hand.add(backOfHand, ball(h(0.0, 0.006, 0.03), 1, gloveMat, [0.038, 0.014, 0.018]));
+      [[0.016, 0.03, 1], [0.02, 0.012, 1], [0.022, -0.006, 0.95], [0.022, -0.022, 0.8]].forEach(([o, z, length]) => {
+        const knuckle = h(o, 0.012, z);
+        const middle = h(o + 0.022 * length, -0.004, z + 0.006);
+        const tip = h(o + 0.02 * length, -0.03 * length, z + 0.01);
+        hand.add(capsule(knuckle, middle, 0.0085, gloveMat), capsule(middle, tip, 0.008, gloveMat));
+      });
+      const indexKnuckle = h(-0.012, 0.012, 0.04);
+      const indexMiddle = h(-0.012, 0.0, 0.066);
+      hand.add(
+        capsule(indexKnuckle, indexMiddle, 0.0088, gloveMat),
+        capsule(indexMiddle, h(-0.009, -0.05, 0.074), 0.0082, gloveMat),
+        capsule(h(-0.02, 0.004, -0.012), h(-0.034, -0.012, 0.018), 0.0098, gloveMat),
+        capsule(h(-0.034, -0.012, 0.018), h(-0.03, -0.03, 0.036), 0.009, gloveMat)
+      );
+      hand.updateMatrixWorld();
+      cockpit.add(hand);
+      // Cuff, sleeved forearm and upper arm back towards the shoulder, out of view.
+      const wrist = hand.localToWorld(h(0.004, 0.016, -0.075));
+      const elbow = v(s * 0.28, 1.04, 0.25);
+      cockpit.add(
+        strut(hand.localToWorld(h(0.004, 0.012, -0.05)), wrist, 0.024, 0.027, gloveMat),
+        strut(wrist, elbow, 0.027, 0.036, sleeveMat),
+        ball(elbow, 0.037, sleeveMat),
+        strut(elbow, v(s * 0.2, 1.3, -0.02), 0.037, 0.045, sleeveMat)
+      );
+    }
+    // The bike and arms are not drawn: like the rest of the rider, they only cast a shadow on the road.
+    const shadowOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    cockpit.traverse((o) => {
+      if (o.isMesh || o.isLine) {
+        o.material = shadowOnlyMat;
+        o.castShadow = true;
+      }
+    });
+
+    // The rest of the rider casts a shadow but is never drawn (it would only fill the camera).
+    const riderShadow = [
+      capsule(v(0, 1.0, -0.18), v(0, 1.3, 0), 0.15, shadowOnlyMat),
+      ball(v(0, 1.46, 0.06), 0.11, shadowOnlyMat)
+    ];
+    for (const s of [-1, 1]) {
+      const knee = v(s * 0.1, 0.62, 0.12);
+      riderShadow.push(
+        capsule(v(s * 0.1, 0.95, -0.15), knee, 0.07, shadowOnlyMat),
+        capsule(knee, v(s * 0.1, 0.3, 0.02), 0.055, shadowOnlyMat)
+      );
+    }
+    for (const mesh of riderShadow) mesh.castShadow = true;
+    cyclist.add(cockpit, ...riderShadow);
+
+    // The rider's eye, looking a little down the road (a camera looks along its -z, hence the half turn).
+    camera.position.set(0, 1.45, -0.02);
+    camera.rotation.set(-0.12, Math.PI, 0, 'YXZ');
+    cyclist.add(camera);
+    scene.add(cyclist);
+
+    const forward = new THREE.Vector3();
+    const side = new THREE.Vector3();
+    let lastFrameTime = performance.now();
+    let lastTileUpdate = 0;
+    let lastSceneryUpdate = 0;
+    function animate(now) {
+      requestAnimationFrame(animate);
+      // The first frame's timestamp can precede lastFrameTime.
+      const dt = Math.max(0, Math.min((now - lastFrameTime) / 1000, 0.1));
+      lastFrameTime = now;
+      tick();
+
+      const pos = route.at(ride.distance);
+      // Looking a few metres each way along the road turns the view smoothly round the hairpins.
+      const from = route.at(ride.distance - 4);
+      const to = route.at(ride.distance + 6);
+      forward.set(to.x - from.x, 0, to.z - from.z).normalize();
+      side.crossVectors(forward, UP);
+      // Ride in the middle of the right-hand lane.
+      cyclist.position.set(pos.x, pos.y + ROAD_LIFT, pos.z).addScaledVector(side, ROAD_WIDTH / 4);
+      cyclist.lookAt(
+        cyclist.position.x + forward.x * 8,
+        cyclist.position.y + (ride.grade / 100) * 8,
+        cyclist.position.z + forward.z * 8
+      );
+      frontWheel.rotation.x += (ride.speed / 0.349) * dt;
+
+      sunLight.position.copy(cyclist.position).addScaledVector(SUN_DIR, 300);
+      sunLight.target.position.copy(cyclist.position);
+
+      if (terrain && now - lastTileUpdate > 100) {
+        lastTileUpdate = now;
+        terrain.update(route.origin.east + cyclist.position.x, route.origin.north - cyclist.position.z);
+      }
+      if (updateScenery && now - lastSceneryUpdate > 100) {
+        lastSceneryUpdate = now;
+        updateScenery(cyclist.position.x, cyclist.position.z);
+      }
+
+      cyclist.updateMatrixWorld();
+      camera.getWorldQuaternion(backdropCamera.quaternion);
+      renderer.clear();
+      renderer.render(backdrop, backdropCamera);
+      renderer.clearDepth();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      for (const c of [camera, backdropCamera]) {
+        c.aspect = window.innerWidth / window.innerHeight;
+        c.updateProjectionMatrix();
+      }
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
