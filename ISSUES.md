@@ -10,7 +10,7 @@ These may work, but nothing has confirmed it. Check them before adding features.
 
 On 2026-11-29 the app connected to the trainer, rode **Trainer Check** twice in ERG and then the **Connection Check**; the checks that settled are gone from the table. An earlier version of the web prototype in `site/` also worked with it, using road simulation only.
 
-The built-in **Connection Check** workout walks through most of the checks below; each step's note says what to do and what should happen.
+The **Connection Check** workout in `app/Samples` walks through most of the checks below; each step's note says what to do and what should happen.
 
 After a session, `~/Library/Logs/FreeVelo/trainer.log` shows what the trainer reported, the commands sent and its replies, including the reply to the command that releases the trainer on disconnecting. The log has been seen with the trainer, including the trainer accepting the release on **Disconnect**.
 

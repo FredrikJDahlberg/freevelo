@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import VeloCore
 
@@ -35,10 +36,17 @@ import Testing
     }
 }
 
+/// The test workouts in `Samples`, for the rider to import.
+private func sample(_ name: String) throws -> Workout {
+    let file = URL(filePath: #filePath)
+        .deletingLastPathComponent().appending(path: "../../Samples/\(name).fit")
+    return try FITWorkoutDecoder.decode(Data(contentsOf: file), id: name, fallbackName: name)
+}
+
 @Suite struct PowerCheckTests {
     /// The test plan's table relies on these.
-    @Test func matchesTheTestPlan() {
-        let steps = BuiltInWorkouts.powerCheck.steps
+    @Test func matchesTheTestPlan() throws {
+        let steps = try sample("Power Check").steps
         #expect(steps.map { Int($0.estimatedSeconds / 60) }
             == [10, 3, 3, 3, 3, 2, 3, 3, 2, 2, 2, 3, 3, 3])
         let watts: [Double?] = [
@@ -47,18 +55,33 @@ import Testing
         #expect(steps.map(\.power) == watts.map { $0.map { .watts($0...$0) } })
         #expect(steps[8].cadence == 65...75)
         #expect(steps.allSatisfy { ($0.note?.utf8.count ?? 0) <= FITWorkoutEncoder.maximumNoteBytes })
-        #expect(BuiltInWorkouts.all.contains(BuiltInWorkouts.powerCheck))
+    }
+}
+
+@Suite struct CadenceTestTests {
+    /// One target throughout, so that only the cadence changes between the two blocks.
+    @Test func holdsOneTargetThroughSteadyAndChangingCadence() throws {
+        let steps = try sample("Cadence Test").steps
+        #expect(steps.map(\.estimatedSeconds)
+            == [300, 300, 120] + Array(repeating: 30, count: 10) + [180])
+        #expect(steps.dropFirst().dropLast().allSatisfy { $0.power == .watts(150...150) })
+        #expect(steps[1].cadence == 85...95)
+        #expect(steps[3...12].map(\.cadence)
+            == Array(repeating: [75...85, 95...105], count: 5).flatMap { $0 })
+        #expect(steps[3].name == "80 rpm, 1 of 5")
+        #expect(steps[4].note == "Change smoothly to 100 rpm and hold it.")
+        #expect(steps.allSatisfy { ($0.note?.utf8.count ?? 0) <= FITWorkoutEncoder.maximumNoteBytes })
+        #expect(steps.allSatisfy { $0.name.utf8.count <= 47 })
     }
 }
 
 @Suite struct ConnectionCheckTests {
-    @Test func everyStepSaysWhatToCheck() {
-        let steps = BuiltInWorkouts.connectionCheck.steps
+    @Test func everyStepSaysWhatToCheck() throws {
+        let steps = try sample("Connection Check").steps
         #expect(steps.count == 10)
         #expect(steps.allSatisfy { $0.note != nil })
         #expect(steps.allSatisfy { ($0.note?.utf8.count ?? 0) <= FITWorkoutEncoder.maximumNoteBytes })
         // Steps that need the rider to act wait for Next.
         #expect(steps.filter { $0.duration == .open }.count == 6)
-        #expect(BuiltInWorkouts.all.contains(BuiltInWorkouts.connectionCheck))
     }
 }

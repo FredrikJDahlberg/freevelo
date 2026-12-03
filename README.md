@@ -19,7 +19,7 @@ limitations and missing features.
 
 <img src="assets/ramp-test.png" alt="The workout app during a ramp test in demo mode, showing power, the time left in the step, the workout graph and the list of steps" width="800">
 
-- Seven built-in workouts and a free ride, import of FIT workout files, and a workout editor with undo. Both lists of workouts can be dragged into the rider's own order.
+- Four built-in workouts and a free ride, import of FIT workout files, and a workout editor with undo. Both lists of workouts can be dragged into the rider's own order.
 - A ramp test that estimates your FTP.
 - A workout graph that, during a ride with many short steps, widens them and scrolls along.
 - A power check for comparing the trainer with a power meter, following
@@ -51,9 +51,10 @@ app that describes why it needs it.
 
 1. Connect your trainer from the toolbar, and a heart rate strap if you have one. The app
    reconnects to them at the next launch. To try the app without a trainer, turn on **Demo**.
-2. Choose a workout in the sidebar. To check a trainer, start with **Trainer Check**.
-   **Connection Check** goes through reconnecting, auto-pause and the other connection checks,
-   with a note on each step saying what to do.
+2. Choose a workout in the sidebar. To check a trainer, import the test workouts in
+   `app/Samples` and start with **Trainer Check**. **Connection Check** goes through
+   reconnecting, auto-pause and the other connection checks, with a note on each step saying
+   what to do.
 3. Press **Start**.
 
 To ride without a workout, choose **Free Ride**. It lasts until you press **End**. In ERG mode,
