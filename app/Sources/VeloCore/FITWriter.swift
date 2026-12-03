@@ -49,6 +49,10 @@ struct FITWriter {
         max(Int(date.timeIntervalSince1970.rounded(.down)) - 631_065_600, 0)
     }
 
+    static func date(_ timestamp: Int) -> Date {
+        Date(timeIntervalSince1970: Double(timestamp + 631_065_600))
+    }
+
     private var body: [UInt8] = []
     private var definitions: [UInt8: [UInt8]] = [:]
 

@@ -91,8 +91,10 @@ struct LibraryView: View {
                 Button("Export FIT File…") { FileActions.export(ride, from: model) }
                 Button("Delete…") { screen.deletingRide = ride }
             }
-            .selectionDisabled()
-            .help("Right-click to show, export or delete this ride")
+            .tag(Self.rideTag + ride.id)
+            .selectionDisabled(model.isRiding)
+            .opacity(model.isRiding ? 0.4 : 1)
+            .help("Select to see this ride’s details")
             .contextMenu {
                 Button("Show in Finder") { FileActions.showInFinder(ride, from: model) }
                 Button("Export FIT File…") { FileActions.export(ride, from: model) }
@@ -158,11 +160,17 @@ struct LibraryView: View {
         }
     }
 
+    /// Sets the rides' selection tags apart from the workouts'.
+    private static let rideTag = "ride:"
+
     private var selection: Binding<String?> {
         Binding(
-            get: { model.selectedWorkout.id },
+            get: { screen.viewedRide(model).map { Self.rideTag + $0.id } ?? model.selectedWorkout.id },
             set: { id in
-                if let workout = (model.imported + model.builtIn).first(where: { $0.id == id }) {
+                if let id, id.hasPrefix(Self.rideTag) {
+                    screen.viewedRideID = String(id.dropFirst(Self.rideTag.count))
+                } else if let workout = (model.imported + model.builtIn).first(where: { $0.id == id }) {
+                    screen.viewedRideID = nil
                     if workout.id != model.selectedWorkout.id { model.select(workout) }
                 }
             })

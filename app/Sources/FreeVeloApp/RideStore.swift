@@ -52,6 +52,12 @@ struct RideStore {
         return saved
     }
 
+    /// Everything recorded of a listed ride, read from its FIT file.
+    func load(_ ride: SavedRide) throws -> RideActivity {
+        try FITActivityDecoder.decode(
+            Data(contentsOf: fitFile(ride.id)), name: ride.name, isDemo: ride.isDemo)
+    }
+
     /// The newest first.
     func list() -> [SavedRide] {
         let files = (try? FileManager.default.contentsOfDirectory(

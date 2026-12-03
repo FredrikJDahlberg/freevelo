@@ -186,6 +186,7 @@ Screens were checked as rendered images, and logic with tests and scripted runs.
 - Menu bar: choosing commands with the mouse, and **Devices** opening the trainer and heart rate pickers.
 - VoiceOver: the descriptions were read from the app's accessibility tree, but nobody has listened to them. The same goes for what is announced during a ride.
 - Scrolling workout graph: how it moves along during a real ride. It followed a scripted demo ride with `Samples/30-15-zone6.fit`.
+- Ride details: selecting a saved ride, its totals and lap table, and its buttons and menu items.
 - Countdown: hearing the beeps over a trainer and fan, and their timing against the timer.
 
 ## Limitations
@@ -209,6 +210,7 @@ Screens were checked as rendered images, and logic with tests and scripted runs.
 
 - Turning on Demo at any point marks the whole ride as a demo.
 - Demo rides are listed with real ones.
+- A saved ride's details have no graph, time in zones or step names and targets. Intensity, training load and W/kg use the FTP and weight in Settings now, not those at the time.
 - Calories are estimated from power. The file names no Garmin device, so Garmin Connect may treat it differently from an Edge recording.
 - A ride is listed only if its `.json` summary exists beside the `.fit` file.
 
@@ -258,7 +260,6 @@ Where the app departs from Apple's Human Interface Guidelines. Found by reading 
 
 | Priority | Gap | Details |
 |---|---|---|
-| Medium | Ride actions hidden in context menus | A ride can only be exported or deleted by right-clicking it. Rides cannot be selected, so the menu bar has no commands for them. |
 | Low | Display settings ignored | Increase Contrast and Differentiate Without Color change nothing, and the large numbers have fixed sizes. |
 | Low | Forced dark appearance | The system's light or dark setting is ignored. |
 | Low | Tall Settings window | One fixed 876-point pane may not fit smaller screens. Tabs would be usual. |
@@ -273,7 +274,6 @@ Where the app departs from Apple's Human Interface Guidelines. Found by reading 
 | Priority | Feature |
 |---|---|
 | Medium | 3 s power smoothing and watts above or below target |
-| Medium | Ride summary: heart rate, cadence, normalized power, training load |
 | Medium | Gentler ERG at low cadence |
 | Medium | [Ramp test that ends when pedaling stops](#ramp-test-that-ends-when-pedaling-stops) |
 | Postponed | Heart rate mode |

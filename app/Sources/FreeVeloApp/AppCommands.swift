@@ -26,6 +26,9 @@ private struct MenuContext {
     /// In another window, such as Settings, keys like Space and the arrows are left to it.
     var available: Bool { screen.isMainWindowKey && !screen.isBlocked(model) }
 
+    /// Commands on the selected workout, which is out of sight while a saved ride shows.
+    var workoutAvailable: Bool { available && screen.viewedRide(model) == nil }
+
     func perform(_ action: () -> Void) {
         // A dialog such as a save panel runs on its own, and must be answered first.
         if NSApp.modalWindow == nil { action() }
@@ -76,6 +79,7 @@ private struct FileItems: View {
             Button("Export Workout…") {
                 context.perform { FileActions.export(model.engine.workout, from: model) }
             }
+            .disabled(!context.workoutAvailable)
             ForEach(model.garmin.drives) { drive in
                 Button("Send to \(drive.name)") {
                     context.perform {
@@ -83,11 +87,13 @@ private struct FileItems: View {
                             model.engine.workout, to: drive, from: model, screen: context.screen)
                     }
                 }
+                .disabled(!context.workoutAvailable)
             }
             if model.garmin.drives.isEmpty {
                 Button("Send to Edge") {}.disabled(true)
             }
             Divider()
+            rideFileItems
             Button("Show Ride Files in Finder") {
                 context.perform {
                     if let ride = model.rides.first {
@@ -98,6 +104,23 @@ private struct FileItems: View {
             .disabled(model.rides.isEmpty)
         }
         .disabled(!context.available)
+    }
+
+    /// Commands on the saved ride being shown.
+    @ViewBuilder
+    private var rideFileItems: some View {
+        let model = context.model
+        let ride = context.screen.viewedRide(model)
+        Group {
+            Button("Export Ride…") {
+                context.perform { if let ride { FileActions.export(ride, from: model) } }
+            }
+            Button("Show Ride in Finder") {
+                context.perform { if let ride { FileActions.showInFinder(ride, from: model) } }
+            }
+            Button("Delete Ride…") { context.perform { context.screen.deletingRide = ride } }
+        }
+        .disabled(ride == nil)
     }
 }
 
@@ -125,7 +148,7 @@ private struct WorkoutItems: View {
             }
             .disabled(!isOwn || model.engine.isActive)
         }
-        .disabled(!context.available)
+        .disabled(!context.workoutAvailable)
     }
 }
 
@@ -137,7 +160,7 @@ private struct RideItems: View {
         let engine = model.engine
         // A menu takes an arrow key even for an item that is off, so the arrows are only
         // assigned while they act. Otherwise text fields and the sidebar need them.
-        let arrows = context.available && engine.isActive
+        let arrows = context.workoutAvailable && engine.isActive
         Group {
             Button(engine.state.startTitle) { context.perform { model.startOrPause() } }
                 .keyboardShortcut(.space, modifiers: [])
@@ -161,7 +184,7 @@ private struct RideItems: View {
                 Text("Resistance").tag(ControlMode.resistance)
             }
         }
-        .disabled(!context.available)
+        .disabled(!context.workoutAvailable)
     }
 
     /// As in the window, the up and down keys belong to base resistance in resistance mode, to

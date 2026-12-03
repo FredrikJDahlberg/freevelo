@@ -5,6 +5,7 @@ public enum FITError: Error, LocalizedError, Equatable {
     case truncated
     case badChecksum
     case notWorkout
+    case notActivity
     case noSteps
     case unsupported(String)
 
@@ -14,6 +15,7 @@ public enum FITError: Error, LocalizedError, Equatable {
         case .truncated: "The FIT file is incomplete."
         case .badChecksum: "The FIT file is damaged (checksum mismatch)."
         case .notWorkout: "This FIT file is not a workout (it may be a recorded activity)."
+        case .notActivity: "This FIT file is not a recorded ride."
         case .noSteps: "The workout has no steps."
         case .unsupported(let what): "Unsupported workout feature: \(what)."
         }

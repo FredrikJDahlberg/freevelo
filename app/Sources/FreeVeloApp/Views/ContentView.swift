@@ -12,12 +12,23 @@ struct ContentView: View {
             LibraryView(model: model, screen: screen)
                 .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
         } detail: {
-            RideView(model: model, screen: screen)
-                .navigationTitle(model.selectedWorkout.name)
-                .toolbar { toolbar }
+            Group {
+                if let ride = screen.viewedRide(model) {
+                    RideDetailView(model: model, screen: screen, ride: ride)
+                        .navigationTitle(ride.name)
+                } else {
+                    RideView(model: model, screen: screen)
+                        .navigationTitle(model.selectedWorkout.name)
+                }
+            }
+            .toolbar { toolbar }
         }
         .onChange(of: windowState, initial: true) { _, state in
             screen.isMainWindowKey = state == .key
+        }
+        // Once a ride starts the workout screen stays, also after it.
+        .onChange(of: model.isRiding) { _, riding in
+            if riding { screen.viewedRideID = nil }
         }
         .sheet(item: $screen.editing) { request in
             WorkoutEditor(model: model, request: request)

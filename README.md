@@ -33,7 +33,7 @@ limitations and missing features.
 - A countdown before each step, with beeps that can be turned off.
 - Auto-pause when you stop pedaling.
 - Heart rate from a Bluetooth strap.
-- Rides saved as FIT activity files, ready to export.
+- Rides saved as FIT activity files, ready to export. Select one in the sidebar for its totals and laps.
 
 ### Build and run
 

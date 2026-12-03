@@ -15,6 +15,8 @@ final class Screen {
     var confirmingEnd = false
     var deletingWorkout: Workout?
     var deletingRide: SavedRide?
+    /// The saved ride chosen in the sidebar, shown in place of the workout screen.
+    var viewedRideID: SavedRide.ID?
     /// A workout just copied to a device, which the rider is told about.
     var sent: SentWorkout?
     var showingTrainer = false
@@ -27,6 +29,11 @@ final class Screen {
             || model.fileProblem != nil || !model.importProblems.isEmpty
             // The quit question holds the ride.
             || model.engine.isHeld
+    }
+
+    /// `nil` while the workout screen shows, as it always does during a ride.
+    func viewedRide(_ model: AppModel) -> SavedRide? {
+        model.isRiding ? nil : model.rides.first { $0.id == viewedRideID }
     }
 
     func askToEnd(_ model: AppModel) {
