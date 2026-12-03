@@ -29,6 +29,8 @@ final class TrainerConnection: NSObject, DeviceConnection {
     private static let releasePause = Duration.seconds(3)
     /// How many times in a row setting up a remembered trainer may fail before it is given up.
     private static let setupAttempts = 5
+    /// How often the signal strength of a connected trainer is read, for the log.
+    private static let signalInterval: TimeInterval = 2
 
     @ObservationIgnored private var central: CBCentralManager?
     @ObservationIgnored private var peripheral: CBPeripheral?
@@ -55,6 +57,8 @@ final class TrainerConnection: NSObject, DeviceConnection {
     @ObservationIgnored private let log: TrainerLog
     @ObservationIgnored private var bikeDataSampler = PacketSampler()
     @ObservationIgnored private var cyclingPowerSampler = PacketSampler()
+    /// When the signal strength was last asked for.
+    @ObservationIgnored private var signalReadAt: TimeInterval?
     /// The operation sent last, until its reply comes.
     @ObservationIgnored private var awaitingReply: String?
 
@@ -224,11 +228,19 @@ final class TrainerConnection: NSObject, DeviceConnection {
     /// Sends whatever is needed to reach `mode`. Call several times a second.
     func apply(_ mode: TrainerMode) {
         controller.desired = mode
-        guard isConnected, let peripheral, let control,
-              let command = controller.nextCommand(now: now)
-        else { return }
+        guard isConnected, let peripheral, let control else { return }
+        readSignal(of: peripheral)
+        guard let command = controller.nextCommand(now: now) else { return }
         logCommand(command)
         peripheral.writeValue(command, for: control, type: .withResponse)
+    }
+
+    /// Asks for the signal strength every so often, so that the log shows what it was before a
+    /// connection was lost.
+    private func readSignal(of trainer: CBPeripheral) {
+        if let signalReadAt, now - signalReadAt < Self.signalInterval { return }
+        signalReadAt = now
+        trainer.readRSSI()
     }
 
     private func logCommand(_ command: Data) {
@@ -358,6 +370,7 @@ final class TrainerConnection: NSObject, DeviceConnection {
         heartRate = nil
         controller.reset()
         awaitingReply = nil
+        signalReadAt = nil
         bikeDataSampler = PacketSampler()
         cyclingPowerSampler = PacketSampler()
     }
@@ -595,6 +608,16 @@ extension TrainerConnection: @preconcurrency CBPeripheralDelegate {
                 log.write("Device information, "
                     + FTMSText.deviceInformation(characteristic.uuid.uuidString, data))
             }
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
+        guard peripheral === self.peripheral else { return }
+        // 127 stands for a strength that could not be read.
+        if error == nil, RSSI.intValue != 127 {
+            log.write("Signal \(RSSI) dBm")
+        } else {
+            log.write("No signal strength\(describe(error))")
         }
     }
 

@@ -96,6 +96,8 @@ The rider reports on 2026-12-03 that the Wi-Fi turned off above has stayed off a
 
 The rider reports that the trainer was not paired with the Edge that evening. So neither those two networks nor a connection to the Edge is needed for a timeout. Interference from other sources is not ruled out. The signal strength at the timeouts is not known. On the same evening the trainer reported firmware 3.3.45.
 
+Since 2026-12-03 FreeVelo also logs the signal strength every 2 s while the trainer is connected (`Signal … dBm`). This has not yet been seen with the trainer. At the next timeout, compare the last readings with the usual ones.
+
 The Edge was checked later on 2026-11-30:
 
 - All seven of its ride files read, from the Power Check on 2026-11-29 to the second Ramp Test, list a Tacx device over ANT+ as fitness equipment, apart from the power meter. This shows a connection, not that the Edge sent the trainer anything.
