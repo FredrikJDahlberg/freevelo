@@ -89,6 +89,13 @@ Published sources, searched on 2026-11-30:
 - Double connections: the Edge was on ANT+ while an app used Bluetooth. Its ride files list one Tacx entry each, so they show no second connection from the Edge to the trainer. Forum users say a trainer takes one Bluetooth connection at a time; this is not confirmed for the Flux 2. The Tacx app on a phone or tablet might compete for it. Nothing found says Garmin Connect on a phone connects to the trainer or causes dropouts.
 - Nothing found from Garmin or Tacx on interference, or on Bluetooth faults particular to macOS 27.2.
 
+The rider reports on 2026-12-03 that the Wi-Fi turned off above has stayed off all December. `trainer.log` shows two timeouts on 2026-12-02 all the same:
+
+- At 20:04:32, in an ERG step of **Surge and hold repeats** while the rider was pedaling. The trainer was connected again 32 s later.
+- At 20:07:38, with a ride ready but not running and the trainer reporting no power. The trainer was connected again within a second and gave control 6 s later.
+
+The rider reports that the trainer was not paired with the Edge that evening. So neither those two networks nor a connection to the Edge is needed for a timeout. Interference from other sources is not ruled out. The signal strength at the timeouts is not known. On the same evening the trainer reported firmware 3.3.45.
+
 The Edge was checked later on 2026-11-30:
 
 - All seven of its ride files read, from the Power Check on 2026-11-29 to the second Ramp Test, list a Tacx device over ANT+ as fitness equipment, apart from the power meter. This shows a connection, not that the Edge sent the trainer anything.
