@@ -538,7 +538,7 @@ private struct TargetBar: View {
                 x: min(max(x(power) - 3, 0), size.width - 6), y: 0, width: 6, height: size.height)
             context.fill(
                 Path(roundedRect: marker, cornerRadius: 3),
-                with: .color(onTarget ? .green : .orange))
+                with: .color(onTarget ? .green : .red))
         }
         // The power panel says the same in words.
         .accessibilityHidden(true)
