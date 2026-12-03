@@ -104,15 +104,44 @@ the road stand its 38 numbered hairpins, kilometre signs, tunnels and galleries,
 stone walls, and the buildings, woods and rocks that the map records. It needs network access
 to load Three.js, and Web Bluetooth (Chrome) to connect a trainer.
 
-Build the landscape once, as [tools/route](tools/route/README.md) describes; without it the
-road hangs in an empty sky. The scenery is in the repository. Then, from the project root:
+### Running it
 
-```sh
-python3 -m http.server 8000 --directory site
-```
+The page has no build step or package manager. You need Python 3 to serve it, and Chrome to
+connect a trainer.
 
-Open <http://localhost:8000/>, set your weight, click **Connect Tacx Flux 2** and press
-**Start**. Without a trainer, turn on **Desk Sim** and set the power with ↑ and ↓.
+1. Build the landscape once. It is not in the repository, because its satellite images
+   ([EOxCloudless](https://cloudless.eox.at), CC BY-NC-SA 4.0) may not be passed on; without it the
+   road hangs in an empty sky. The route and the scenery are already in the repository. The
+   scripts need only Python 3 and its standard library, and the build downloads about 450 MB
+   and takes a few minutes. From the project root, with the data in a folder outside the
+   repository (called `data` here):
+
+   ```sh
+   mkdir -p data
+   for tile in w51560 w51060 w51555 w51055; do
+     curl -f -o "data/$tile.zip" "https://tinitaly.pi.ingv.it/data_1.1/${tile}_s10/${tile}_s10.zip"
+     unzip -j -d data "data/$tile.zip" "${tile}_s10/${tile}_s10.tif"
+   done
+   n=Copernicus_DSM_COG_10_N46_00_E010_00_DEM
+   curl -f -o "data/$n.tif" "https://copernicus-dem-30m.s3.amazonaws.com/$n/$n.tif"
+
+   python3 tools/route/build_terrain.py --route site/routes/bormio-stelvio.json \
+     --dem data/w515{55,60}_s10.tif data/w510{55,60}_s10.tif \
+     --abroad "data/$n.tif" --out site/terrain
+   ```
+
+   The last command fetches 64 images from EOX. [tools/route](tools/route/README.md) describes
+   the data, the other scripts and the licences.
+2. From the project root, serve the `site` folder over HTTP. Opening `index.html` from disk
+   does not work, because the scripts, route, landscape and textures do not load from `file://`.
+
+   ```sh
+   python3 -m http.server 8000 --directory site
+   ```
+
+3. Open <http://localhost:8000/> in Chrome and set your weight.
+4. Click **Connect Tacx Flux 2** and press **Start**. Without a trainer, turn on **Desk Sim** and
+   set the power with ↑ and ↓ (20 W steps, 0–800 W).
 
 | Control | What it does |
 |---|---|
@@ -125,8 +154,9 @@ Your place on the climb is saved in the browser, so you can close the page and g
 Desk Sim saves nothing. The page does not record rides; record on a bike computer if you want
 a file.
 
-The satellite images are for personal, non-commercial use. The
-logic is tested with [Bun](https://bun.sh): `bun test tests/web`.
+The satellite images are for personal, non-commercial use.
+
+The page's logic is tested with [Bun](https://bun.sh): `bun test tests/web`.
 
 ## Textures
 
