@@ -65,21 +65,30 @@ To find your FTP, ride **Ramp Test**: the target rises by 20 W every minute. Whe
 longer hold it, stop pedaling and press **End**. The app shows 75 % of your best minute as the
 estimate, which you can enter in Settings.
 
-Settings also estimates FTP from the best efforts of the last 90 days, by fitting a critical
-power curve. To include rides from a Garmin Edge, connect it with a USB cable and press
-**Import Rides from …**; nothing on the device is changed. Cycling rides on it under 10 km are
-left out, as are demo rides and FreeVelo rides under 20 minutes. Unless your efforts were
-all-out, the estimate is too low, so it is only a floor: the app offers to raise your FTP to it,
-never to lower it, and warns when your long rides point higher.
+Under **FTP Estimate from Your Rides**, Settings also estimates FTP from the best efforts of
+the last 90 days, by fitting a critical power curve. To include rides from a Garmin Edge,
+connect it with a USB cable and press **Import Rides from …**; nothing on the device is
+changed. Cycling rides on it under 10 km are left out, as are demo rides and FreeVelo rides
+under 20 minutes. Unless your efforts were all-out, the estimate is too low, so it is only a
+floor: the app offers to raise your FTP to it, never to lower it, and warns when your long
+rides point higher.
 
-**Power Meters**, at the end of Settings, shows how much each meter has read above or below the trainer,
-from rides recorded both in FreeVelo and on the Edge. There each meter can be given a
-correction in percent that brings its readings to those of a reference meter, the trainer to
-begin with. A measured meter gets the matching correction until you enter another. Corrections
-change only the estimate.
+**Power Meter Comparison**, which unfolds below the reference power meter in Settings, shows
+how much each meter has read above or below the trainer, from rides recorded both in FreeVelo
+and on the Edge. There each meter can be given a correction in percent that brings its
+readings to those of the reference meter, which you choose above it and which is the trainer
+to begin with. A measured meter gets the matching correction until you enter another.
+
+FTP, targets, zones and the power on screen are in the reference meter's watts. FreeVelo
+remembers which meter you entered FTP for, and only shows it differently when you change the
+reference: with pedals that read 5.5 % above the trainer, an FTP of 215 W entered for them is
+204 W with the trainer as reference. This needs the two to have been measured against each
+other, or related by a correction you entered; otherwise the number is used unchanged. Ride
+files keep the trainer's readings, and saved rides are shown in the present reference's watts.
 
 A trainer measures after the drivetrain, so it reads systematically lower than pedal or crank
-power meters, and an FTP taken from them may be a little high for ERG.
+power meters. With the trainer as the reference, an FTP taken from them may be a little high
+for ERG.
 
 Measured on one Tacx Flux 2, with power meter pedals recording the same rides
 ([details](ISSUES.md)):

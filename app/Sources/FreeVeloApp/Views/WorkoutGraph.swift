@@ -11,6 +11,8 @@ struct WorkoutGraph: View {
     var position: TimeInterval?
     var trace: [AppModel.Sample] = []
     var showsFTP = false
+    /// The meter whose watts FTP is in, named beside it.
+    var ftpMeter: PowerMeter = .trainer
     /// Draws a workout with many short steps wider than the view, and moves along with `position`.
     var scrolls = false
 
@@ -63,7 +65,7 @@ struct WorkoutGraph: View {
 
     private func drawFTPLabel(_ context: inout GraphicsContext, width: Double, y: Double) {
         context.draw(
-            Text("FTP \(profile.ftp) W").font(.caption).foregroundStyle(.white.opacity(0.6)),
+            Text("FTP \(profile.ftp) W · \(ftpMeter.name)").font(.caption).foregroundStyle(.white.opacity(0.6)),
             at: CGPoint(x: width - 4, y: y - 4), anchor: .bottomTrailing)
     }
 
@@ -167,7 +169,7 @@ struct WorkoutGraph: View {
         } else {
             parts.append("no power targets")
         }
-        if showsFTP { parts.append("FTP \(profile.ftp) watts") }
+        if showsFTP { parts.append("FTP \(profile.ftp) \(ftpMeter.name) watts") }
         if let position { parts.append("\(Spoken.time(position)) in") }
         return parts.joined(separator: ", ")
     }

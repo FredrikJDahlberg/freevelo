@@ -124,7 +124,9 @@ struct WorkoutEditor: View {
             }
             Group {
                 if let workout {
-                    WorkoutGraph(workout: workout, profile: model.profile, showsFTP: true)
+                    WorkoutGraph(
+                        workout: workout, profile: model.profile, showsFTP: true,
+                        ftpMeter: model.meterCorrections.reference)
                 } else {
                     Color.clear
                 }

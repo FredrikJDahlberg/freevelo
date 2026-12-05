@@ -54,6 +54,9 @@ public struct PowerCorrections: Codable, Equatable, Sendable {
     public private(set) var reference = PowerMeter.trainer
     /// What each meter's readings are multiplied by, on a common scale. Absent means 1.
     private var factors: [String: Double] = [:]
+    /// The meter that each factor was set against, which tells the meters that are related.
+    /// Absent in corrections saved before this was kept.
+    private var links: [String: String]?
 
     public init() {}
 
@@ -82,6 +85,55 @@ public struct PowerCorrections: Codable, Equatable, Sendable {
     /// Forgets what the rider entered, so that measured corrections apply again.
     public mutating func clearEntries() {
         factors = [:]
+        links = nil
+    }
+
+    /// What a meter's watts are multiplied by to give the reference's, within the limit; `nil`
+    /// if nothing relates the two. Use it on corrections `filled` with what has been measured.
+    public func ratio(from meter: PowerMeter) -> Double? {
+        guard meter != reference else { return 1 }
+        let edges = allLinks
+        var related: Set<String> = [meter.key]
+        var grew = true
+        while grew {
+            let before = related.count
+            for (one, other) in edges where related.contains(one) || related.contains(other) {
+                related.formUnion([one, other])
+            }
+            grew = related.count > before
+        }
+        guard related.contains(reference.key) else { return nil }
+        let most = 1 + Self.limit / 100
+        return min(max(scale(meter), 1 / most), most)
+    }
+
+    /// How the trainer's watts become the reference's, or `nil` if nothing relates the two.
+    public var conversion: PowerConversion? {
+        ratio(from: .trainer).map { PowerConversion(meter: reference, factor: $0) }
+    }
+
+    /// An entered FTP in the reference's watts. One that nothing relates to the reference is
+    /// used as it is.
+    public func watts(_ ftp: EnteredFTP) -> Int {
+        let watts = Int((Double(ftp.watts) * (ratio(from: ftp.meter) ?? 1)).rounded())
+        return min(max(watts, PowerProfile.ftpRange.lowerBound), PowerProfile.ftpRange.upperBound)
+    }
+
+    private var allLinks: [String: String] {
+        if let links { return links }
+        // Saved without links: entries were against the trainer, and one for the trainer
+        // against the reference.
+        let trainer = PowerMeter.trainer.key
+        return Dictionary(uniqueKeysWithValues: factors.keys.map {
+            ($0, $0 == trainer ? reference.key : trainer)
+        })
+    }
+
+    private mutating func setFactor(_ factor: Double, for meter: PowerMeter, against: String?) {
+        var all = allLinks
+        all[meter.key] = against
+        links = all
+        factors[meter.key] = factor
     }
 
     /// These corrections, with each meter that the rider has not set brought to the trainer as
@@ -91,7 +143,9 @@ public struct PowerCorrections: Codable, Equatable, Sendable {
         for difference in measured where !isEntered(difference.meter) {
             // An entry for the trainer against this meter already says how the two relate.
             if difference.meter == reference && isEntered(.trainer) { continue }
-            result.factors[difference.meter.key] = factor(.trainer) * (1 + difference.correction / 100)
+            result.setFactor(
+                factor(.trainer) * (1 + difference.correction / 100), for: difference.meter,
+                against: PowerMeter.trainer.key)
         }
         return result
     }
@@ -102,14 +156,15 @@ public struct PowerCorrections: Codable, Equatable, Sendable {
     ) {
         guard meter != reference, meter != .unknown, percent.isFinite else { return }
         // The entry is against the reference as it now stands, measured or not.
-        factors[reference.key] = filled(with: measured).factor(reference)
+        let known = filled(with: measured)
+        setFactor(known.factor(reference), for: reference, against: known.allLinks[reference.key])
         setPercent(percent, for: meter)
     }
 
     public mutating func setPercent(_ percent: Double, for meter: PowerMeter) {
         guard meter != reference, meter != .unknown, percent.isFinite else { return }
         let limited = min(max(percent, -Self.limit), Self.limit)
-        factors[meter.key] = factor(reference) * (1 + limited / 100)
+        setFactor(factor(reference) * (1 + limited / 100), for: meter, against: reference.key)
     }
 
     /// Another reference keeps how the meters relate to each other.

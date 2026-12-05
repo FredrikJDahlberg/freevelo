@@ -1,13 +1,14 @@
 import SwiftUI
 import VeloCore
 
-/// In Settings, next to FTP: what recent rides say about it, and importing rides from a Garmin
-/// device.
-struct PowerEstimateSection: View {
+/// In Settings, under FTP, folded away until wanted: what recent rides say about it, and
+/// importing rides from a Garmin device.
+struct PowerEstimateGroup: View {
     let model: AppModel
+    @AppStorage("showsEstimate") private var expanded = false
 
     var body: some View {
-        Section {
+        DisclosureGroup(isExpanded: $expanded) {
             if let estimate = model.powerEstimate {
                 headline(estimate)
                 if !estimate.efforts.isEmpty { efforts(estimate) }
@@ -15,11 +16,27 @@ struct PowerEstimateSection: View {
                 Text("Reading your rides…").foregroundStyle(.secondary)
             }
             importing
-        } header: {
-            Text("Estimate from Your Rides")
+        } label: {
+            HStack {
+                Text("FTP Estimate from Your Rides")
+                Spacer()
+                Text(summary).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
         }
         .task(id: model.rides) { await model.refreshPowerSummary() }
         .onAppear { model.garmin.watch() }
+        // An import started from the menu shows how it goes.
+        .onChange(of: model.isImportingRides, initial: true) { _, importing in
+            if importing { expanded = true }
+        }
+    }
+
+    /// What the closed group says.
+    private var summary: String {
+        guard let estimate = model.powerEstimate else { return "reading…" }
+        guard case .curve(let curve) = estimate.outcome else { return "no estimate" }
+        return "at least \(curve.ftp) W" + (estimate.likelyTooLow ? ", likely too low" : "")
     }
 
     @ViewBuilder

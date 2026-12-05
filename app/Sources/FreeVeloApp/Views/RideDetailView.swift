@@ -14,8 +14,10 @@ struct RideDetailView: View {
             header
             switch contents {
             case .success(let activity):
-                totals(activity)
-                laps(activity.lapSummaries)
+                let conversion = model.conversion(forRideInDemo: activity.isDemo)
+                let shown = activity.converted(conversion)
+                totals(shown, conversion: conversion)
+                laps(shown.lapSummaries)
             case .failure(let error):
                 ContentUnavailableView(
                     "The ride cannot be read", systemImage: "exclamationmark.triangle",
@@ -55,7 +57,7 @@ struct RideDetailView: View {
         .controlSize(.large)
     }
 
-    private func totals(_ activity: RideActivity) -> some View {
+    private func totals(_ activity: RideActivity, conversion: PowerConversion) -> some View {
         let totals = activity.statistics
         let load = activity.load(ftp: model.profile.ftp)
         return VStack(alignment: .leading, spacing: 6) {
@@ -77,8 +79,17 @@ struct RideDetailView: View {
                 tile("Work", "\(Int((Double(totals.work) / 1000).rounded())) kJ")
                 tile("Calories", "\(totals.calories) kcal")
             }
-            Text("Intensity, training load and W/kg use the FTP and weight now in Settings.")
-                .font(.caption).foregroundStyle(.secondary)
+            Group {
+                Text("Intensity, training load and W/kg use the FTP and weight now in Settings.")
+                if conversion != .none {
+                    Text("""
+                        Power is in \(conversion.meter.name) watts, the trainer's × \
+                        \(String(format: "%.3f", conversion.factor)). The file keeps the \
+                        trainer's readings.
+                        """)
+                }
+            }
+            .font(.caption).foregroundStyle(.secondary)
         }
     }
 

@@ -160,6 +160,71 @@ private let favero = PowerMeter.onBike(manufacturer: 263, product: 22)
     }
 }
 
+@Suite struct PowerConversionTests {
+    private let quarq = PowerMeter.onBike(manufacturer: 7, product: 1)
+    private let measured = [MeterDifference(meter: favero, rides: 1, seconds: 600, percent: 5.5)]
+
+    @Test func theTrainerAsReferenceChangesNothing() {
+        #expect(PowerCorrections().filled(with: measured).conversion == PowerConversion.none)
+    }
+
+    @Test func convertsBothWaysWithAMeasuredReference() throws {
+        var corrections = PowerCorrections()
+        corrections.setReference(favero)
+        let conversion = try #require(corrections.filled(with: measured).conversion)
+        #expect(conversion.meter == favero)
+        #expect(abs(conversion.factor - 1.055) < 0.0001)
+        #expect(conversion.trainer(reference: 215) == 204)
+        #expect(conversion.reference(trainer: 204) == 215)
+        #expect(abs(conversion.trainerPercent + 5.21) < 0.01)
+    }
+
+    @Test func anUnrelatedReferenceGivesNone() {
+        var corrections = PowerCorrections()
+        corrections.setReference(quarq)
+        #expect(corrections.filled(with: measured).conversion == nil)
+        // Relating another meter to it says nothing about the trainer.
+        corrections.setPercent(2, for: .onBike(manufacturer: 69, product: 1), measured: [])
+        #expect(corrections.filled(with: measured).conversion == nil)
+    }
+
+    @Test func entriesRelateTheReference() throws {
+        // Against a meter that has been measured.
+        var corrections = PowerCorrections()
+        corrections.setReference(quarq)
+        corrections.setPercent(2, for: favero, measured: measured)
+        #expect(corrections.filled(with: measured).conversion == nil)
+        corrections.setPercent(3, for: .trainer, measured: measured)
+        let conversion = try #require(corrections.filled(with: measured).conversion)
+        #expect(abs(conversion.factor - 1.03) < 0.0001)
+
+        // Entered against the trainer, then made the reference.
+        var entered = PowerCorrections()
+        entered.setPercent(-4, for: quarq)
+        entered.setReference(quarq)
+        #expect(abs(try #require(entered.conversion).factor - 1 / 0.96) < 0.0001)
+    }
+
+    @Test func anEnteredFTPIsShownInTheReferencesWatts() {
+        let entered = EnteredFTP(watts: 215, meter: favero)
+        var corrections = PowerCorrections()
+        #expect(corrections.filled(with: measured).watts(entered) == 204)
+        corrections.setReference(favero)
+        #expect(corrections.filled(with: measured).watts(entered) == 215)
+        // Nothing relates the Quarq to it.
+        corrections.setReference(quarq)
+        #expect(corrections.filled(with: measured).ratio(from: favero) == nil)
+        #expect(corrections.filled(with: measured).watts(entered) == 215)
+    }
+
+    @Test func aRideIsConvertedOnlyForShowing() throws {
+        let ride = trainerRide(seconds: 1500)
+        let shown = ride.converted(PowerConversion(meter: favero, factor: 1.1))
+        #expect(shown.samples[0].power == 165)
+        #expect(ride.samples[0].power == 150)
+    }
+}
+
 /// A ride on the trainer, a sample a second, in steps that change often enough to line up.
 private func trainerRide(seconds: Int) -> RideActivity {
     let samples = (0..<seconds).map { second in

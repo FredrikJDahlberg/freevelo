@@ -107,7 +107,7 @@ struct LibraryView: View {
     private func rideSummary(_ ride: SavedRide) -> String {
         var parts = [
             Format.clock(ride.timerSeconds), Format.distance(ride.distance),
-            "\(ride.averagePower) W",
+            "\(model.conversion(forRideInDemo: ride.isDemo).reference(trainer: ride.averagePower)) W",
         ]
         if let heartRate = ride.averageHeartRate { parts.append("\(heartRate) bpm") }
         return parts.joined(separator: " · ")
@@ -198,7 +198,7 @@ struct LibraryView: View {
         VStack(spacing: 8) {
             Divider()
             HStack {
-                Text("FTP \(model.profile.ftp) W")
+                Text("FTP \(model.profile.ftp) W · \(model.meterCorrections.reference.name)")
                 Spacer()
                 SettingsLink {
                     Label("Settings", systemImage: "gearshape")

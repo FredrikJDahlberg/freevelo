@@ -1,40 +1,54 @@
 import SwiftUI
 import VeloCore
 
-/// In Settings: the meters behind the recent rides, how they compare with the trainer, and
-/// corrections that bring them to one scale.
-struct PowerMeterSection: View {
+/// In Settings, under the reference power meter, folded away until wanted: the meters behind the recent rides, how
+/// they compare with the trainer, and corrections that bring them to one scale.
+struct PowerMeterGroup: View {
     @Bindable var model: AppModel
+    @AppStorage("showsPowerMeters") private var expanded = false
 
     var body: some View {
-        Section("Power Meters") {
+        DisclosureGroup(isExpanded: $expanded) {
             meterDifferences
             corrections
+        } label: {
+            HStack {
+                Text("Power Meter Comparison")
+                Spacer()
+                Text(summary).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
         }
+    }
+
+    /// What the closed group says: how the reference compares with the trainer, or with the
+    /// trainer as reference, how many meters have been compared with it.
+    private var summary: String {
+        let reference = model.meterCorrections.reference
+        guard reference != .trainer else {
+            return switch model.differences.count {
+            case 0: "no meter measured"
+            case 1: "1 meter measured"
+            case let count: "\(count) meters measured"
+            }
+        }
+        guard let difference = model.differences.first(where: { $0.meter == reference }) else {
+            return "\(reference.name) not measured"
+        }
+        return "\(reference.name) \(signed(difference.percent)) vs trainer"
     }
 
     @ViewBuilder
     private var corrections: some View {
         SubHeading(title: "Corrections")
-        ForEach(meters, id: \.self) { meter in
+        ForEach(model.selectableMeters, id: \.self) { meter in
             row(meter)
         }
         Button("Reset to Measured Values") { model.meterCorrections.clearEntries() }
             .disabled(!model.meterCorrections.hasEntries)
-        Picker("Reference", selection: reference) {
-            ForEach(meters.filter { $0 != .unknown }, id: \.self) { meter in
-                Text(meter.name).tag(meter)
-            }
-        }
-        Text("""
-            A correction is applied to a meter's readings in the estimate, to match the \
-            reference. A meter recorded alongside the trainer gets the measured correction \
-            until you enter another. A trainer measures after the drivetrain, so it reads \
-            systematically lower than pedal or crank power meters. Press Return to apply a value.
-            """)
+        Text("A trainer reads systematically lower than pedal or crank meters.")
             .font(.callout).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .multilineTextAlignment(.leading)
     }
 
     /// The meters found on the bike, and how much each has read above or below the trainer.
@@ -46,8 +60,8 @@ struct PowerMeterSection: View {
             .filter { if case .onBike = $0 { true } else { false } }
             .sorted { ($0.name, $0.key) < ($1.name, $1.key) }
         if !detected.isEmpty {
-            SubHeading(title: "Power Meters, Compared with the Trainer")
-            ColumnRow(columns: ["Meter", "Difference", "Compared"])
+            SubHeading(title: "Compared with the Trainer")
+            ColumnRow(columns: ["Power Meter", "Difference", "Compared"])
                 .foregroundStyle(.secondary)
             ColumnRow(columns: ["Trainer", "base", ""], spoken: "Trainer, the base of the comparison")
             ForEach(detected, id: \.self) { meter in
@@ -71,27 +85,6 @@ struct PowerMeterSection: View {
         percent.formatted(
             .number.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false))
                 .locale(Locale(identifier: "en_US"))) + " %"
-    }
-
-    /// The trainer, the reference and whatever measured a recent ride.
-    private var meters: [PowerMeter] {
-        var found = Set(model.powerSummary?.recent.map(\.meter) ?? [])
-        found.formUnion([.trainer, model.meterCorrections.reference])
-        return found.sorted { order($0) < order($1) }
-    }
-
-    private func order(_ meter: PowerMeter) -> String {
-        switch meter {
-        case .trainer: "0"
-        case .onBike: "1\(meter.name)\(meter.key)"
-        case .unknown: "2"
-        }
-    }
-
-    private var reference: Binding<PowerMeter> {
-        Binding(
-            get: { model.meterCorrections.reference },
-            set: { model.meterCorrections.setReference($0) })
     }
 
     private func row(_ meter: PowerMeter) -> some View {
@@ -127,6 +120,23 @@ struct PowerMeterSection: View {
         } label: {
             Text(meter.name)
             Text(note)
+        }
+    }
+}
+
+extension AppModel {
+    /// The trainer, the reference and whatever measured a recent ride.
+    var selectableMeters: [PowerMeter] {
+        var found = Set(powerSummary?.recent.map(\.meter) ?? [])
+        found.formUnion([.trainer, meterCorrections.reference])
+        return found.sorted { order($0) < order($1) }
+    }
+
+    private func order(_ meter: PowerMeter) -> String {
+        switch meter {
+        case .trainer: "0"
+        case .onBike: "1\(meter.name)\(meter.key)"
+        case .unknown: "2"
         }
     }
 }
