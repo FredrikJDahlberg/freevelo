@@ -328,7 +328,7 @@ down, and has a power range of 0 to 800 W in steps of 1 W.
 | Low | Show firmware version and model | The test plan asks for the firmware. |
 | Low | Warn when the trainer lacks ERG or road simulation | Warn on connecting, not only when a command is rejected. |
 | Low | Flag targets outside the trainer's power range | The range is read, but only logged. |
-| Low | Rider and bike weight | The road simulation command sends none. Possible routes are FE-C (its Bluetooth service is listed above), Tacx's own service (documentation on request from Garmin) or adjusting the grade sent. Part D of [the test plan](TESTPLAN.md) found the trainer behaving as for 74 kg, which suits a rider of 66 kg; whether that weight is the trainer's own or came from the Edge is not known. |
+| Low | Rider and bike weight | The road simulation command sends none. Possible routes are FE-C (its Bluetooth service is listed above), Tacx's own service (documentation on request from Garmin) or adjusting the grade sent. Part D of [the test plan](TESTPLAN.md) found the trainer behaving as for the rider's weight plus the bike's; whether that weight is the trainer's own or came from the Edge is not known. |
 | Low | Adjustable rolling and wind resistance | Sent now as fixed values, 0.004 and 0.51 kg/m. Wait for the test results. |
 
 ### iPad version
