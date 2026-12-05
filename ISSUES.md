@@ -1,6 +1,6 @@
 # Remaining issues
 
-State of the workout app (`app/`) on 2026-11-30. Remove entries as they are resolved.
+State of the workout app (`app/`) on 2026-12-05. Remove entries as they are resolved.
 
 ## Not yet verified
 
@@ -68,7 +68,7 @@ The Tacx app's own files, in `~/Library/Containers/com.tacx.tacxtraining/Data/Li
 - The next started at 20:39:42. At 20:40:30 the app reported "Unexpected disconnect during training" and "time without activity 47956.0 ms", which is the time since that start. What it counts as activity is not known. The trainer was connected again within a second and ready 14 s after the drop. Every connection that evening took 12–13 s from connected to ready.
 - The workouts of 20:35 and 20:39 are logged as Garmin structured workouts of type `MY_WORKOUT`. Whether that kind turns ERG on is not known; the earlier workouts are not logged in this detail.
 - Subscribing to the characteristic `669aab02` (service `669aa605`) failed at each of the three connections in the last run. The trainer became ready each time; whether the failure matters is not known.
-- The app fetched firmware files for the Flux 2 (3.3.40) when the trainer first became ready, and wrote two of them again at 20:40:44. Its log has `firmwareState=NONE` throughout. The trainer's installed version is not known.
+- The app fetched firmware files for the Flux 2 (3.3.40) when the trainer first became ready, and wrote two of them again at 20:40:44. Its log has `firmwareState=NONE` throughout. The trainer reported 3.3.45 on 2026-12-02.
 - Nothing found about calibration, ERG, target power or the power received, and no trainer in the logs of the four earlier runs kept (2026-11-23 to 11-29).
 
 After the attempts, 2.4 GHz Wi-Fi was turned off on the two nearby routers: one router's Wi-Fi by its button, and the other's 2.4 GHz band in its app. The Mac stayed on 5 GHz. In scans from the Mac, those two had been the strongest 2.4 GHz signals by a wide margin. With them off, the strongest seen was -51 dBm, from other networks. macOS hid the network names from these scans, so signals were matched by channel and strength. Whether Wi-Fi had any part in the faults is not known.
@@ -78,7 +78,7 @@ The radios were looked at on 2026-11-30, after that change:
 - The Mac's Wi-Fi and Bluetooth are both BCM4387. Wi-Fi was on 5 GHz, channel 40. A Bluetooth keyboard was connected. No USB or Thunderbolt device was attached; what was attached during the rides is not known.
 - The strongest 2.4 GHz networks seen were -51 to -57 dBm, on several channels.
 - The rider reports that the Mac was 50 cm from the trainer.
-- `trainer.log` had nine signal readings of the trainer, from searches on 2026-11-29, of -51 to -62 dBm. Where the Mac was then is not recorded. FreeVelo logs the strength only in searches, so what it was during a ride is not known. Reading it while connected would show whether it falls before a timeout.
+- `trainer.log` had nine signal readings of the trainer, from searches on 2026-11-29, of -51 to -62 dBm. Where the Mac was then is not recorded. What the strength was during a ride is not known.
 - By calculation, the two routers' Wi-Fi channels, at the top of the band, covered about 2447–2472 MHz. That overlaps 13 of Bluetooth LE's 37 data channels and none of its three advertising channels.
 
 Published sources, searched on 2026-11-30:
@@ -132,13 +132,12 @@ What the Connection Check showed:
 - **Disconnect** released the trainer to a flat road, and the trainer accepted it.
 - Connecting again after **Disconnect** failed: the trainer failed every request for control with ATT error `0x80`, for as long as 16 minutes and through restarts of the app, until its power was cut. The refusals followed a release in which FreeVelo disconnected as soon as the trainer had accepted the flat road; adding FTMS Reset (`0x01`) before disconnecting did not help. Control was granted again after a force quit, after a **Disconnect** that sent nothing, and twice after waiting 3 s between the flat road and disconnecting. macOS's Bluetooth log shows that a force quit closes the link as **Disconnect** does. FreeVelo now waits the 3 s. A third **Disconnect** with the wait, from 2 % resistance, where most refusals had started, got control again. Shorter waits were not tried, and a **Disconnect** straight from an ERG target is untested.
 - Quitting during an ERG step: the quit question held the ride, which set the trainer to a flat road and lowered the resistance, and the app got control when opened again.
-- While refused, FreeVelo asked again twice a second and showed "Unknown ATT error". It now waits 5 s as for a refusal, says to cut the trainer's power, and logs the error code.
 
 | Check | How |
 |---|---|
 | Resistance mode | Change gears, and switch from Resistance back to ERG. |
+| Another power meter as reference | With pedals as **Reference Power Meter**, ride a few steady ERG steps while the Edge records the pedals. The pedals should average close to FreeVelo's targets, and the ride file should hold the trainer's lower readings. |
 | Free Ride in ERG | Raise and lower the power while riding; the trainer should follow. Pause, and the resistance should drop. |
-| Automatic connection at launch | Connect once, restart the app. |
 | Starting with Bluetooth off | Turn the Mac's Bluetooth off, start the app with a remembered trainer, then turn Bluetooth on. The trainer should connect by itself. |
 | Disconnect and connect again | Works for the trainer from a flat road and from 2 % resistance (above). Try it while an ERG step is running, and with the heart rate strap. |
 | Control taken by another app | Start the Tacx app while riding. The warning should show, and FreeVelo should take control back within 5 s of the other app letting go, without the two taking turns. An Edge controlling the trainer over ANT+ is another case. Requests should come 5 s apart in the log. |
@@ -193,6 +192,7 @@ Screens were checked as rendered images, and logic with tests and scripted runs.
 
 **Riding**
 
+- Watts in the reference power meter's scale rest on one average difference from the trainer, which has varied between steps and rides.
 - Auto-pause takes 3 s. Those seconds count toward the step and are recorded with no power.
 - Lap-button steps end without a countdown. A distance step's countdown is estimated from the speed.
 - The next step's note, which may ask for a change of mode, shows only during the 5 s countdown, so not at all before a step that follows a lap-button step.
@@ -278,7 +278,6 @@ Where the app departs from Apple's Human Interface Guidelines. Found by reading 
 | Medium | [Ramp test that ends when pedaling stops](#ramp-test-that-ends-when-pedaling-stops) |
 | Postponed | Heart rate mode |
 | Low | Heart rate zones |
-| Low | Trainer power correction, if a real difference is measured |
 | Low | `.zwo` import, resistance level and virtual shifting modes |
 | Low | Following start, stop and lap from an Edge (needs a Connect IQ data field) |
 | Larger | [iPad version](#ipad-version), 3D ride view, Garmin Connect sync |
@@ -324,8 +323,7 @@ down, and has a power range of 0 to 800 W in steps of 1 W.
 | Priority | Feature | Notes |
 |---|---|---|
 | Medium | Calibration (spin-down) | The Tacx app asks for it often. The Flux 2 offers the standard spin-down command (FTMS), so FE-C is not needed. The screen would show the target speed, say when to stop pedaling and report the result, so the app must read the trainer's speed. Until then, calibrate in the Tacx app, which reportedly stores the result in the trainer, and quit it afterwards. |
-| Low | Log all services, firmware, model and resistance range | Done, but untested on the trainer: the app now discovers all services, lists their characteristics and reads and logs device information (`180A`: firmware, model, serial). The resistance range is not read. Before that it looked only for the fitness machine and cycling power services. The Tacx app's log of 2026-11-30 lists `6e40fec1` (whose characteristic `6e40fec2` carries FE-C over Bluetooth), `669aa501`, `669aa605` and device information (`180a`) beside those two. |
-| Low | Show firmware version and model | The test plan asks for the firmware. |
+| Low | Show firmware version and model | The test plan asks for the firmware. Now they are only in `trainer.log`. The resistance range is not read. |
 | Low | Warn when the trainer lacks ERG or road simulation | Warn on connecting, not only when a command is rejected. |
 | Low | Flag targets outside the trainer's power range | The range is read, but only logged. |
 | Low | Rider and bike weight | The road simulation command sends none. Possible routes are FE-C (its Bluetooth service is listed above), Tacx's own service (documentation on request from Garmin) or adjusting the grade sent. Part D of [the test plan](TESTPLAN.md) found the trainer behaving as for the rider's weight plus the bike's; whether that weight is the trainer's own or came from the Edge is not known. |
