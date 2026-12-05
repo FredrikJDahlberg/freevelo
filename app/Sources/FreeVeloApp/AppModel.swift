@@ -32,7 +32,10 @@ final class AppModel {
     /// A failure to export or delete a workout, for display.
     var fileProblem: String?
 
+    /// In the reference meter's watts, like FTP and the targets.
     private(set) var power = 0
+    /// The same as the trainer reads it, for the ride's file and its virtual speed.
+    @ObservationIgnored private var trainerPower = 0
     private(set) var cadence = 0
     private(set) var heartRate: Int?
     private(set) var ride = RideSimulator()
@@ -60,13 +63,34 @@ final class AppModel {
     @ObservationIgnored private(set) var saveError: String?
     private static let autosaveInterval: TimeInterval = 30
 
-    /// FTP and power zones.
+    /// FTP, in the reference meter's watts, and power zones. Setting another FTP enters it in
+    /// those watts.
     var profile: PowerProfile {
-        didSet {
-            defaults.set(profile.ftp, forKey: "ftp")
-            defaults.set(profile.zones.bounds, forKey: "zoneBounds")
+        get {
+            PowerProfile(
+                ftp: (isRiding ? rideFTP : nil) ?? appliedCorrections.watts(enteredFTP),
+                zones: zones)
+        }
+        set {
+            if newValue.ftp != profile.ftp {
+                enteredFTP = EnteredFTP(watts: newValue.ftp, meter: meterCorrections.reference)
+                if rideFTP != nil { rideFTP = newValue.ftp }
+            }
+            zones = newValue.zones
         }
     }
+    /// FTP as it was entered, with the meter it was entered for.
+    private(set) var enteredFTP: EnteredFTP {
+        didSet {
+            defaults.set(enteredFTP.watts, forKey: "ftp")
+            defaults.set(try? JSONEncoder().encode(enteredFTP.meter), forKey: "ftpMeter")
+        }
+    }
+    private var zones: PowerZones {
+        didSet { defaults.set(zones.bounds, forKey: "zoneBounds") }
+    }
+    /// FTP as the ride in progress began with it, whatever is measured meanwhile.
+    private var rideFTP: Int?
     var weight: Int { didSet { defaults.set(weight, forKey: "weight") } }
     /// Pause when the rider stops pedaling, and resume when they start again.
     var autoPause: Bool { didSet { defaults.set(autoPause, forKey: "autoPause") } }
@@ -113,22 +137,31 @@ final class AppModel {
         self.rideStore = rideStore
         self.now = now
         self.playCue = playCue ?? CuePlayer().play
-        let zones = (defaults.array(forKey: "zoneBounds") as? [Double])
-            .flatMap { PowerZones(bounds: $0) }
-        profile = PowerProfile(
-            ftp: defaults.object(forKey: "ftp") as? Int ?? 200, zones: zones ?? .standard)
+        zones = (defaults.array(forKey: "zoneBounds") as? [Double])
+            .flatMap { PowerZones(bounds: $0) } ?? .standard
+        let corrections = defaults.data(forKey: "meterCorrections")
+            .flatMap { try? JSONDecoder().decode(PowerCorrections.self, from: $0) }
+            ?? PowerCorrections()
+        // An FTP saved without its meter was used in the reference's watts.
+        enteredFTP = EnteredFTP(
+            watts: defaults.object(forKey: "ftp") as? Int ?? 200,
+            meter: defaults.data(forKey: "ftpMeter")
+                .flatMap { try? JSONDecoder().decode(PowerMeter.self, from: $0) }
+                ?? corrections.reference)
         weight = defaults.object(forKey: "weight") as? Int ?? 75
         autoPause = defaults.object(forKey: "autoPause") as? Bool ?? true
         countdownSounds = defaults.object(forKey: "countdownSounds") as? Bool ?? true
         controlMode = defaults.string(forKey: "controlMode").flatMap(ControlMode.init) ?? .erg
         baseGrade = defaults.object(forKey: "baseGrade") as? Double ?? 2
         freeRidePower = defaults.object(forKey: "freeRidePower") as? Int ?? 150
+        meterCorrections = corrections
         builtIn = WorkoutOrder.apply(
             defaults.stringArray(forKey: "builtInOrder") ?? [], to: BuiltInWorkouts.all)
         // The first in the list is the one chosen at launch.
         engine = WorkoutEngine(workout: builtIn[0])
         loadImported()
         rides = rideStore.list()
+        differences = MeterDifference.measured(rideStore.powerHistory().comparisons, now: now())
         // Setting the engine in the initializer does not call its `didSet`.
         updateSelection()
     }
@@ -201,7 +234,8 @@ final class AppModel {
             updateDemoRider(dt)
         } else {
             let readings = trainer.readings()
-            power = readings.power
+            trainerPower = readings.power
+            power = conversion.reference(trainer: readings.power)
             cadence = readings.cadence
             heartRate = readings.heartRate
         }
@@ -214,7 +248,7 @@ final class AppModel {
             engine.updateAutoPause(pedaling: power >= 20 || cadence >= 20, seconds: dt)
         }
 
-        let metres = ride.step(watts: Double(power), riderMass: Double(weight), dt: dt)
+        let metres = ride.step(watts: Double(trainerPower), riderMass: Double(weight), dt: dt)
         if engine.state == .running {
             energy += Double(power) * dt
             distance += metres
@@ -243,9 +277,14 @@ final class AppModel {
             return
         }
         let state = engine.isAutoPaused ? "auto-paused" : "\(engine.state)"
-        let wanted = switch trainerMode {
+        var wanted = switch trainerMode {
         case .erg(let watts): "ERG \(watts) W"
         case .simulation(let grade): "road \(grade) %"
+        }
+        if conversion != .none {
+            let target = ergTarget.map { "\($0) W " } ?? ""
+            wanted += " (\(target)in \(conversion.meter.name) watts, factor "
+                + String(format: "%.3f)", conversion.factor)
         }
         let text = "Ride \(state), \(engine.workout.name), step \(engine.stepIndex + 1), "
             + "\(controlMode.rawValue) mode, wants \(wanted)"
@@ -259,7 +298,7 @@ final class AppModel {
     private var trainerMode: TrainerMode {
         .select(
             controlMode,
-            targetWatts: ergTarget,
+            targetWatts: ergTarget.map(conversion.trainer(reference:)),
             baseGrade: baseGrade)
     }
 
@@ -287,6 +326,7 @@ final class AppModel {
         }
         // The demo rider keeps going through an automatic pause, so that it can end one.
         let goal = engine.state == .running || engine.isAutoPaused ? riding : 0
+        defer { trainerPower = power }
         demoPower += (goal - demoPower) * min(dt * 1.5, 1)
         let noise = goal > 0 ? Double.random(in: -4...4) : 0
         power = goal == 0 && demoPower < 5 ? 0 : max(0, Int((demoPower + noise).rounded()))
@@ -328,6 +368,12 @@ final class AppModel {
             closeFinishedRecording()
             clearRecording()
             rampResult = nil
+            // Measurements age out of the period, so they are read again for each ride.
+            differences = MeterDifference.measured(
+                rideStore.powerHistory().comparisons, now: now())
+            // Fixed for the ride, whatever is changed in Settings meanwhile.
+            rideConversion = availableConversion ?? PowerConversion.none
+            rideFTP = profile.ftp
             engine.start()
         }
         record()
@@ -459,6 +505,96 @@ final class AppModel {
         }
     }
 
+    /// How the power meters are brought to one scale for the estimate.
+    var meterCorrections: PowerCorrections {
+        didSet {
+            defaults.set(try? JSONEncoder().encode(meterCorrections), forKey: "meterCorrections")
+        }
+    }
+
+    /// The corrections in force: what the rider entered, and otherwise what has been measured.
+    var appliedCorrections: PowerCorrections {
+        meterCorrections.filled(with: differences)
+    }
+
+    /// How each meter has read against the trainer.
+    private(set) var differences: [MeterDifference] = []
+
+    /// How the trainer's watts would become the reference's in a ride begun now; `nil` if
+    /// the reference has not been related to the trainer.
+    var availableConversion: PowerConversion? { appliedCorrections.conversion }
+
+    /// The conversion the ride in progress began with.
+    private var rideConversion: PowerConversion?
+
+    /// The conversion in force. The demo rider has no trainer to convert from.
+    var conversion: PowerConversion {
+        demoMode ? .none : (isRiding ? rideConversion : nil) ?? availableConversion ?? .none
+    }
+
+    /// How a saved ride's trainer watts are shown: in the present reference's.
+    func conversion(forRideInDemo demo: Bool) -> PowerConversion {
+        demo ? .none : availableConversion ?? .none
+    }
+
+    /// The estimate, with the corrections applied; `nil` until the rides have been read.
+    var powerEstimate: PowerEstimate? {
+        powerSummary.map {
+            PowerEstimate(rides: $0.rides, now: $0.date, corrections: appliedCorrections)
+        }
+    }
+
+    /// The efforts of the saved and imported rides; `nil` until first read.
+    private(set) var powerSummary: PowerSummary?
+    private(set) var isImportingRides = false
+    /// How the latest import went.
+    private(set) var rideImportMessage: String?
+
+    func refreshPowerSummary() async {
+        let (store, saved, date) = (rideStore, rides, now())
+        let summary = await Task.detached { store.powerSummary(of: saved, now: date) }.value
+        powerSummary = summary
+        // Setting it redraws what shows FTP, the sidebar too.
+        if differences != summary.differences { differences = summary.differences }
+    }
+
+    /// Reads the rides new on a connected Garmin device into the power estimate.
+    func importRides(from drive: GarminDrives.Drive) async {
+        guard !isImportingRides, let path = drive.device.activityFolder else { return }
+        isImportingRides = true
+        rideImportMessage = nil
+        defer { isImportingRides = false }
+        let (store, saved, date, name) = (rideStore, rides, now(), drive.name)
+        let folder = drive.id.appending(path: path)
+        let before = availableConversion
+        do {
+            let report = try await Task.detached {
+                var history = store.powerHistory()
+                let report = try history.importActivities(
+                    from: folder, device: name, now: date,
+                    trainerRides: store.recent(saved, now: date))
+                try store.save(history)
+                return report
+            }.value
+            var parts = [report.added == 1 ? "1 ride added" : "\(report.added) rides added"]
+            if report.short > 0 { parts.append("\(report.short) under 10 km left out") }
+            if report.failed > 0 { parts.append("\(report.failed) could not be read") }
+            rideImportMessage = parts.joined(separator: ", ") + "."
+        } catch {
+            rideImportMessage =
+                "Could not import rides from \(name): \(error.localizedDescription)"
+        }
+        await refreshPowerSummary()
+        if let after = availableConversion, after != before, after != .none {
+            var change = " \(after.meter.name) watts are now the trainer's × "
+                + String(format: "%.3f", after.factor)
+            if let before, before.meter == after.meter {
+                change += String(format: " (was %.3f)", before.factor)
+            }
+            rideImportMessage = (rideImportMessage ?? "") + change + "."
+        }
+    }
+
     func eject(_ drive: GarminDrives.Drive) {
         garmin.eject(drive) { [weak self] reason in
             self?.fileProblem = "Could not eject \(drive.name): \(reason)"
@@ -487,7 +623,7 @@ final class AppModel {
         if recorder == nil && engine.state != .running { return }
         let moment = RideRecorder.Moment(
             time: now(), timerSeconds: engine.totalElapsed, isRunning: engine.state == .running,
-            step: engine.stepIndex, power: power, cadence: cadence, heartRate: heartRate,
+            step: engine.stepIndex, power: trainerPower, cadence: cadence, heartRate: heartRate,
             speed: ride.speed, distance: distance)
         if recorder == nil {
             recorder = RideRecorder(name: engine.workout.name, first: moment)
@@ -610,6 +746,8 @@ final class AppModel {
     }
 
     private func clearRecording() {
+        rideConversion = nil
+        rideFTP = nil
         ride.resetDistance()
         distance = 0
         lastSavedRide = nil

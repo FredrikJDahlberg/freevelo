@@ -22,6 +22,14 @@ enum ZoneStyle {
 }
 
 enum Format {
+    /// How the trainer reads against the reference, such as "reads 5.3 % lower".
+    static func difference(_ conversion: PowerConversion) -> String {
+        let percent = conversion.trainerPercent
+        let size = abs(percent).formatted(
+            .number.precision(.fractionLength(1)).locale(Locale(identifier: "en_US")))
+        return "reads \(size) % \(percent < 0 ? "lower" : "higher")"
+    }
+
     /// `m:ss`, or `h:mm:ss` from an hour up.
     static func clock(_ seconds: TimeInterval) -> String {
         let total = Int(max(seconds, 0))

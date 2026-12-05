@@ -38,6 +38,16 @@ import Testing
         #expect(device?.workoutFolder == "Garmin/NewFiles")
     }
 
+    @Test func findsTheFolderOfRecordedActivities() {
+        let listed = String(decoding: description(), as: UTF8.self).replacingOccurrences(
+            of: "FitnessWorkouts</Name><File>", with: """
+            FIT_TYPE_4</Name><File><Location><Path>Garmin/Activities</Path></Location>
+            <TransferDirection>OutputFromUnit</TransferDirection></File><File>
+            """)
+        #expect(GarminDevice(description: Data(listed.utf8))?.activityFolder == "Garmin/Activities")
+        #expect(GarminDevice(description: description())?.activityFolder == nil)
+    }
+
     @Test func ignoresDevicesThatTakeNoWorkouts() {
         #expect(GarminDevice(description: description(direction: "OutputFromUnit")) == nil)
         #expect(GarminDevice(description: Data("not XML".utf8)) == nil)

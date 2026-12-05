@@ -19,12 +19,13 @@ limitations and missing features.
 
 <img src="assets/ramp-test.png" alt="The workout app during a ramp test in demo mode, showing power, the time left in the step, the workout graph and the list of steps" width="800">
 
-- Seven built-in workouts and a free ride, import of FIT workout files, and a workout editor with undo. Both lists of workouts can be dragged into the rider's own order.
+- Four built-in workouts and a free ride, import of FIT workout files, and a workout editor with undo. Both lists of workouts can be dragged into the rider's own order.
 - A ramp test that estimates your FTP.
 - A workout graph that, during a ride with many short steps, widens them and scrolls along.
 - A power check for comparing the trainer with a power meter, following
   [the test plan](TESTPLAN.md).
 - Send a workout to a Garmin Edge connected by USB.
+- An FTP estimate from your recent rides, including those on a Garmin Edge.
 - VoiceOver descriptions of the ride, the workout graph and the editor.
 - ERG mode, where the trainer holds the target power, or resistance mode, where you reach it
   with your gears.
@@ -33,7 +34,7 @@ limitations and missing features.
 - A countdown before each step, with beeps that can be turned off.
 - Auto-pause when you stop pedaling.
 - Heart rate from a Bluetooth strap.
-- Rides saved as FIT activity files, ready to export.
+- Rides saved as FIT activity files, ready to export. Select one in the sidebar for its totals and laps.
 
 ### Build and run
 
@@ -51,9 +52,10 @@ app that describes why it needs it.
 
 1. Connect your trainer from the toolbar, and a heart rate strap if you have one. The app
    reconnects to them at the next launch. To try the app without a trainer, turn on **Demo**.
-2. Choose a workout in the sidebar. To check a trainer, start with **Trainer Check**.
-   **Connection Check** goes through reconnecting, auto-pause and the other connection checks,
-   with a note on each step saying what to do.
+2. Choose a workout in the sidebar. To check a trainer, import the test workouts in
+   `app/Samples` and start with **Trainer Check**. **Connection Check** goes through
+   reconnecting, auto-pause and the other connection checks, with a note on each step saying
+   what to do.
 3. Press **Start**.
 
 To ride without a workout, choose **Free Ride**. It lasts until you press **End**. In ERG mode,
@@ -62,6 +64,43 @@ set the power the trainer holds in steps of 10 W; in resistance mode, set the re
 To find your FTP, ride **Ramp Test**: the target rises by 20 W every minute. When you can no
 longer hold it, stop pedaling and press **End**. The app shows 75 % of your best minute as the
 estimate, which you can enter in Settings.
+
+Under **FTP Estimate from Your Rides**, Settings also estimates FTP from the best efforts of
+the last 90 days, by fitting a critical power curve. To include rides from a Garmin Edge,
+connect it with a USB cable and press **Import Rides from …**; nothing on the device is
+changed. Cycling rides on it under 10 km are left out, as are demo rides and FreeVelo rides
+under 20 minutes. Unless your efforts were all-out, the estimate is too low, so it is only a
+floor: the app offers to raise your FTP to it, never to lower it, and warns when your long
+rides point higher.
+
+**Power Meter Comparison**, which unfolds below the reference power meter in Settings, shows
+how much each meter has read above or below the trainer, from rides recorded both in FreeVelo
+and on the Edge. There each meter can be given a correction in percent that brings its
+readings to those of the reference meter, which you choose above it and which is the trainer
+to begin with. A measured meter gets the matching correction until you enter another.
+
+FTP, targets, zones and the power on screen are in the reference meter's watts. FreeVelo
+remembers which meter you entered FTP for, and only shows it differently when you change the
+reference: with pedals that read 5.5 % above the trainer, an FTP of 215 W entered for them is
+204 W with the trainer as reference. This needs the two to have been measured against each
+other, or related by a correction you entered; otherwise the number is used unchanged. Ride
+files keep the trainer's readings, and saved rides are shown in the present reference's watts.
+
+A trainer measures after the drivetrain, so it reads systematically lower than pedal or crank
+power meters. With the trainer as the reference, an FTP taken from them may be a little high
+for ERG.
+
+Measured on one Tacx Flux 2, with power meter pedals recording the same rides
+([details](ISSUES.md)):
+
+| Ride | Pedals above trainer |
+|---|---|
+| Trainer Check, four ERG steps | 3.5 % |
+| Power Check, whole ride | 6 % (2–9 % by step) |
+| Ramp Test, 100–280 W, first day | 3.0 % |
+| Ramp Test, 100–280 W, second day | 3.2 % |
+
+Single ramp steps differed by up to 11 %. Other trainers, meters and drivetrains will differ.
 
 To put a workout on a Garmin Edge, connect it with a USB cable, select the workout and choose
 **File → Send to …** with the device's name, or right-click the workout. Eject the device
@@ -104,15 +143,44 @@ the road stand its 38 numbered hairpins, kilometre signs, tunnels and galleries,
 stone walls, and the buildings, woods and rocks that the map records. It needs network access
 to load Three.js, and Web Bluetooth (Chrome) to connect a trainer.
 
-Build the landscape once, as [tools/route](tools/route/README.md) describes; without it the
-road hangs in an empty sky. The scenery is in the repository. Then, from the project root:
+### Running it
 
-```sh
-python3 -m http.server 8000 --directory site
-```
+The page has no build step or package manager. You need Python 3 to serve it, and Chrome to
+connect a trainer.
 
-Open <http://localhost:8000/>, set your weight, click **Connect Tacx Flux 2** and press
-**Start**. Without a trainer, turn on **Desk Sim** and set the power with ↑ and ↓.
+1. Build the landscape once. It is not in the repository, because its satellite images
+   ([EOxCloudless](https://cloudless.eox.at), CC BY-NC-SA 4.0) may not be passed on; without it the
+   road hangs in an empty sky. The route and the scenery are already in the repository. The
+   scripts need only Python 3 and its standard library, and the build downloads about 450 MB
+   and takes a few minutes. From the project root, with the data in a folder outside the
+   repository (called `data` here):
+
+   ```sh
+   mkdir -p data
+   for tile in w51560 w51060 w51555 w51055; do
+     curl -f -o "data/$tile.zip" "https://tinitaly.pi.ingv.it/data_1.1/${tile}_s10/${tile}_s10.zip"
+     unzip -j -d data "data/$tile.zip" "${tile}_s10/${tile}_s10.tif"
+   done
+   n=Copernicus_DSM_COG_10_N46_00_E010_00_DEM
+   curl -f -o "data/$n.tif" "https://copernicus-dem-30m.s3.amazonaws.com/$n/$n.tif"
+
+   python3 tools/route/build_terrain.py --route site/routes/bormio-stelvio.json \
+     --dem data/w515{55,60}_s10.tif data/w510{55,60}_s10.tif \
+     --abroad "data/$n.tif" --out site/terrain
+   ```
+
+   The last command fetches 64 images from EOX. [tools/route](tools/route/README.md) describes
+   the data, the other scripts and the licences.
+2. From the project root, serve the `site` folder over HTTP. Opening `index.html` from disk
+   does not work, because the scripts, route, landscape and textures do not load from `file://`.
+
+   ```sh
+   python3 -m http.server 8000 --directory site
+   ```
+
+3. Open <http://localhost:8000/> in Chrome and set your weight.
+4. Click **Connect Tacx Flux 2** and press **Start**. Without a trainer, turn on **Desk Sim** and
+   set the power with ↑ and ↓ (20 W steps, 0–800 W).
 
 | Control | What it does |
 |---|---|
@@ -125,8 +193,9 @@ Your place on the climb is saved in the browser, so you can close the page and g
 Desk Sim saves nothing. The page does not record rides; record on a bike computer if you want
 a file.
 
-The satellite images are for personal, non-commercial use. The
-logic is tested with [Bun](https://bun.sh): `bun test tests/web`.
+The satellite images are for personal, non-commercial use.
+
+The page's logic is tested with [Bun](https://bun.sh): `bun test tests/web`.
 
 ## Textures
 

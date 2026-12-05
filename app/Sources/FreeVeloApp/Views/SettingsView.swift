@@ -12,8 +12,22 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Cycling") {
-                LabeledContent("Functional Threshold Power") {
+            Section("Rider") {
+                LabeledContent("Weight, without the bike") {
+                    value(Double(model.weight), unit: "kg", label: "Rider weight") { kilos in
+                        model.weight = Int(min(max(kilos.rounded(), 30), 200))
+                        return Double(model.weight)
+                    }
+                }
+            }
+
+            Section("Workout") {
+                Toggle("Auto-pause when you stop pedaling", isOn: $model.autoPause)
+                Toggle("Countdown sounds before each step", isOn: $model.countdownSounds)
+            }
+
+            Section("Power") {
+                LabeledContent {
                     value(Double(model.profile.ftp), unit: "W", label: "FTP") { watts in
                         let range = PowerProfile.ftpRange
                         model.profile.ftp = Int(min(
@@ -21,7 +35,19 @@ struct SettingsView: View {
                             Double(range.upperBound)))
                         return Double(model.profile.ftp)
                     }
+                } label: {
+                    Text("Functional Threshold Power")
+                    if let ftpNote { Text(ftpNote) }
                 }
+                Picker("Reference Power Meter", selection: reference) {
+                    ForEach(model.selectableMeters.filter { $0 != .unknown }, id: \.self) { meter in
+                        Text(meter.name).tag(meter)
+                    }
+                }
+                // A ride keeps the conversion and the FTP it began with.
+                .disabled(model.isRiding)
+                PowerEstimateGroup(model: model)
+                PowerMeterGroup(model: model)
             }
 
             Section {
@@ -49,23 +75,38 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .multilineTextAlignment(.leading)
             }
-
-            Section("Workout") {
-                Toggle("Auto-pause when you stop pedaling", isOn: $model.autoPause)
-                Toggle("Countdown sounds before each step", isOn: $model.countdownSounds)
-            }
-
-            Section("Rider") {
-                LabeledContent("Weight, without the bike") {
-                    value(Double(model.weight), unit: "kg", label: "Rider weight") { kilos in
-                        model.weight = Int(min(max(kilos.rounded(), 30), 200))
-                        return Double(model.weight)
-                    }
-                }
-            }
         }
         .formStyle(.grouped)
         .frame(width: 460, height: 876)
+    }
+
+    private var reference: Binding<PowerMeter> {
+        Binding(
+            get: { model.meterCorrections.reference },
+            set: { model.meterCorrections.setReference($0) })
+    }
+
+    /// What FTP was entered as, and how it reaches the trainer.
+    private var ftpNote: String? {
+        let reference = model.meterCorrections.reference
+        let entered = model.enteredFTP
+        var notes: [String] = []
+        if entered.meter != reference {
+            let unrelated = model.appliedCorrections.ratio(from: entered.meter) == nil
+            notes.append(
+                "Entered as \(entered.watts) W \(entered.meter.name)"
+                    + (unrelated ? ", and used unchanged." : "."))
+        }
+        if reference != .trainer {
+            if let conversion = model.availableConversion {
+                notes.append("The trainer \(Format.difference(conversion)).")
+            } else {
+                notes.append(
+                    "\(reference.name) has not been compared with the trainer, so the trainer "
+                        + "is sent targets unchanged.")
+            }
+        }
+        return notes.isEmpty ? nil : notes.joined(separator: " ")
     }
 
     private func zoneRow(_ title: String, zone: Int, bound: Int) -> some View {
@@ -130,7 +171,7 @@ struct SettingsView: View {
 
 /// A number that is applied on Return or when the field loses focus, not on every keystroke,
 /// so that limits do not interfere with typing.
-private struct NumberField: View {
+struct NumberField: View {
     let label: String
     let value: Double
     let decimals: Int

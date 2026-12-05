@@ -9,6 +9,8 @@ public struct GarminDevice: Equatable, Sendable {
     public var name: String
     /// The folder, from the top of the drive, where the device picks up new workout files.
     public var workoutFolder: String
+    /// The folder where the device keeps the activities it has recorded, if it says.
+    public var activityFolder: String?
 
     /// Reads the description, or returns `nil` if it is not one of a device that takes FIT
     /// workouts.
@@ -19,16 +21,21 @@ public struct GarminDevice: Equatable, Sendable {
         guard parser.parse(), let name = reader.model, let folder = reader.workoutFolder else {
             return nil
         }
-        // The folder must stay on the drive.
-        let parts = folder.split(separator: "/")
-        guard !parts.isEmpty, !folder.hasPrefix("/"), !parts.contains("..") else { return nil }
+        guard Self.staysOnDrive(folder) else { return nil }
         self.name = name
         workoutFolder = folder
+        activityFolder = reader.activityFolder.flatMap { Self.staysOnDrive($0) ? $0 : nil }
+    }
+
+    private static func staysOnDrive(_ folder: String) -> Bool {
+        let parts = folder.split(separator: "/")
+        return !parts.isEmpty && !folder.hasPrefix("/") && !parts.contains("..")
     }
 
     private final class Reader: NSObject, XMLParserDelegate {
         var model: String?
         var workoutFolder: String?
+        var activityFolder: String?
 
         private var path: [String] = []
         private var text = ""
@@ -65,6 +72,10 @@ public struct GarminDevice: Equatable, Sendable {
             case ("DataType", "File")
                 where dataType == "FIT_TYPE_5" && direction.hasPrefix("Input"):
                 workoutFolder = folder
+            // FIT file type 4 is an activity.
+            case ("DataType", "File")
+                where dataType == "FIT_TYPE_4" && direction.hasPrefix("Output"):
+                activityFolder = folder
             default: break
             }
             path.removeLast()

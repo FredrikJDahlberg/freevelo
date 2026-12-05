@@ -42,7 +42,8 @@ on the same trainer and pedals separates the software from the trainer.
       `cd app && ./build-app.sh && open build/FreeVelo.app`
 - [ ] Turn **Demo** off. Close other apps that use the trainer.
 - [ ] Note your FTP and weight from Settings.
-- [ ] Select **Power Check** under **Built In**.
+- [ ] If **Power Check** and **Trainer Check** are not under **My Workouts**, import them from
+      `app/Samples`. Select **Power Check**.
 
 ### Power Check workout
 

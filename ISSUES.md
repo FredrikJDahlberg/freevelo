@@ -10,7 +10,7 @@ These may work, but nothing has confirmed it. Check them before adding features.
 
 On 2026-11-29 the app connected to the trainer, rode **Trainer Check** twice in ERG and then the **Connection Check**; the checks that settled are gone from the table. An earlier version of the web prototype in `site/` also worked with it, using road simulation only.
 
-The built-in **Connection Check** workout walks through most of the checks below; each step's note says what to do and what should happen.
+The **Connection Check** workout in `app/Samples` walks through most of the checks below; each step's note says what to do and what should happen.
 
 After a session, `~/Library/Logs/FreeVelo/trainer.log` shows what the trainer reported, the commands sent and its replies, including the reply to the command that releases the trainer on disconnecting. The log has been seen with the trainer, including the trainer accepting the release on **Disconnect**.
 
@@ -88,6 +88,15 @@ Published sources, searched on 2026-11-30:
 - Old forum reports, none confirmed, offer other leads for such drops: very short resistance drops that [stopped when Garmin devices on ANT+ were removed](https://forums.zwift.com/t/using-ble-and-ant-causing-resistance-drops/534917); an Edge 1030 Plus [varying a Flux 2's resistance](https://forums.garmin.com/sports-fitness/cycling/f/edge-1030-plus/257905/edge-1030-plus-not-interacting-well-with-tacx-flux-2) until it was connected only to the sensors; a Flux 2 [losing about 30 % for a pedal stroke](https://forums.garmin.com/sports-fitness/indoor-training/f/tacx-flux-2/267468/tacx-flux-2-erg-resistance-loss) over Bluetooth and ANT+; and, for dropouts, [a failed internal fan](https://forums.zwift.com/t/tacx-flux-2-to-zwift-disconnecting-losing-signal-mid-ride-race/324721?page=3).
 - Double connections: the Edge was on ANT+ while an app used Bluetooth. Its ride files list one Tacx entry each, so they show no second connection from the Edge to the trainer. Forum users say a trainer takes one Bluetooth connection at a time; this is not confirmed for the Flux 2. The Tacx app on a phone or tablet might compete for it. Nothing found says Garmin Connect on a phone connects to the trainer or causes dropouts.
 - Nothing found from Garmin or Tacx on interference, or on Bluetooth faults particular to macOS 27.2.
+
+The rider reports on 2026-12-03 that the Wi-Fi turned off above has stayed off all December. `trainer.log` shows two timeouts on 2026-12-02 all the same:
+
+- At 20:04:32, in an ERG step of **Surge and hold repeats** while the rider was pedaling. The trainer was connected again 32 s later.
+- At 20:07:38, with a ride ready but not running and the trainer reporting no power. The trainer was connected again within a second and gave control 6 s later.
+
+The rider reports that the trainer was not paired with the Edge that evening. So neither those two networks nor a connection to the Edge is needed for a timeout. Interference from other sources is not ruled out. The signal strength at the timeouts is not known. On the same evening the trainer reported firmware 3.3.45.
+
+Since 2026-12-03 FreeVelo also logs the signal strength every 2 s while the trainer is connected (`Signal … dBm`). This has not yet been seen with the trainer. At the next timeout, compare the last readings with the usual ones.
 
 The Edge was checked later on 2026-11-30:
 
@@ -177,6 +186,7 @@ Screens were checked as rendered images, and logic with tests and scripted runs.
 - Menu bar: choosing commands with the mouse, and **Devices** opening the trainer and heart rate pickers.
 - VoiceOver: the descriptions were read from the app's accessibility tree, but nobody has listened to them. The same goes for what is announced during a ride.
 - Scrolling workout graph: how it moves along during a real ride. It followed a scripted demo ride with `Samples/30-15-zone6.fit`.
+- Ride details: selecting a saved ride, its totals and lap table, and its buttons and menu items.
 - Countdown: hearing the beeps over a trainer and fan, and their timing against the timer.
 
 ## Limitations
@@ -200,6 +210,7 @@ Screens were checked as rendered images, and logic with tests and scripted runs.
 
 - Turning on Demo at any point marks the whole ride as a demo.
 - Demo rides are listed with real ones.
+- A saved ride's details have no graph, time in zones or step names and targets. Intensity, training load and W/kg use the FTP and weight in Settings now, not those at the time.
 - Calories are estimated from power. The file names no Garmin device, so Garmin Connect may treat it differently from an Edge recording.
 - A ride is listed only if its `.json` summary exists beside the `.fit` file.
 
@@ -249,7 +260,6 @@ Where the app departs from Apple's Human Interface Guidelines. Found by reading 
 
 | Priority | Gap | Details |
 |---|---|---|
-| Medium | Ride actions hidden in context menus | A ride can only be exported or deleted by right-clicking it. Rides cannot be selected, so the menu bar has no commands for them. |
 | Low | Display settings ignored | Increase Contrast and Differentiate Without Color change nothing, and the large numbers have fixed sizes. |
 | Low | Forced dark appearance | The system's light or dark setting is ignored. |
 | Low | Tall Settings window | One fixed 876-point pane may not fit smaller screens. Tabs would be usual. |
@@ -264,7 +274,6 @@ Where the app departs from Apple's Human Interface Guidelines. Found by reading 
 | Priority | Feature |
 |---|---|
 | Medium | 3 s power smoothing and watts above or below target |
-| Medium | Ride summary: heart rate, cadence, normalized power, training load |
 | Medium | Gentler ERG at low cadence |
 | Medium | [Ramp test that ends when pedaling stops](#ramp-test-that-ends-when-pedaling-stops) |
 | Postponed | Heart rate mode |

@@ -118,6 +118,10 @@ struct RideView: View {
                 .lineLimit(1)
             Text(String(format: "%.1f W/kg", Double(model.power) / Double(model.weight)))
                 .foregroundStyle(.secondary)
+            if let wattsNote {
+                Text(wattsNote).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
             Spacer(minLength: 0)
             if let target {
                 Text("Target \(Format.target(target))").font(.title2.bold()).monospacedDigit()
@@ -145,7 +149,21 @@ struct RideView: View {
             parts.append("no power target")
         }
         parts.append(String(format: "%.1f watts per kilogram", watts / Double(model.weight)))
+        if let wattsNote { parts.append(wattsNote) }
         return parts.joined(separator: ", ")
+    }
+
+    /// Whose watts are shown, when that needs saying.
+    private var wattsNote: String? {
+        let conversion = model.conversion
+        if conversion != .none {
+            return "\(conversion.meter.name) watts · trainer \(Format.difference(conversion))"
+        }
+        let reference = model.meterCorrections.reference
+        guard !model.demoMode, model.availableConversion == nil else {
+            return nil
+        }
+        return "Trainer watts · \(reference.name) not compared"
     }
 
     private var intervalPanel: some View {
@@ -311,7 +329,8 @@ struct RideView: View {
         WorkoutGraph(
             workout: engine.workout, profile: model.profile, intensity: engine.intensity,
             position: engine.state == .ready ? nil : engine.position,
-            trace: model.trace, showsFTP: true, scrolls: engine.isActive)
+            trace: model.trace, showsFTP: true, ftpMeter: model.meterCorrections.reference,
+            scrolls: engine.isActive)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .panel()
     }
@@ -538,7 +557,7 @@ private struct TargetBar: View {
                 x: min(max(x(power) - 3, 0), size.width - 6), y: 0, width: 6, height: size.height)
             context.fill(
                 Path(roundedRect: marker, cornerRadius: 3),
-                with: .color(onTarget ? .green : .orange))
+                with: .color(onTarget ? .green : .red))
         }
         // The power panel says the same in words.
         .accessibilityHidden(true)
