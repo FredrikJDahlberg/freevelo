@@ -25,6 +25,7 @@ limitations and missing features.
 - A power check for comparing the trainer with a power meter, following
   [the test plan](TESTPLAN.md).
 - Send a workout to a Garmin Edge connected by USB.
+- An FTP estimate from your recent rides, including those on a Garmin Edge.
 - VoiceOver descriptions of the ride, the workout graph and the editor.
 - ERG mode, where the trainer holds the target power, or resistance mode, where you reach it
   with your gears.
@@ -63,6 +64,34 @@ set the power the trainer holds in steps of 10 W; in resistance mode, set the re
 To find your FTP, ride **Ramp Test**: the target rises by 20 W every minute. When you can no
 longer hold it, stop pedaling and press **End**. The app shows 75 % of your best minute as the
 estimate, which you can enter in Settings.
+
+Settings also estimates FTP from the best efforts of the last 90 days, by fitting a critical
+power curve. To include rides from a Garmin Edge, connect it with a USB cable and press
+**Import Rides from …**; nothing on the device is changed. Cycling rides on it under 10 km are
+left out, as are demo rides and FreeVelo rides under 20 minutes. Unless your efforts were
+all-out, the estimate is too low, so it is only a floor: the app offers to raise your FTP to it,
+never to lower it, and warns when your long rides point higher.
+
+**Power Meters**, at the end of Settings, shows how much each meter has read above or below the trainer,
+from rides recorded both in FreeVelo and on the Edge. There each meter can be given a
+correction in percent that brings its readings to those of a reference meter, the trainer to
+begin with. A measured meter gets the matching correction until you enter another. Corrections
+change only the estimate.
+
+A trainer measures after the drivetrain, so it reads systematically lower than pedal or crank
+power meters, and an FTP taken from them may be a little high for ERG.
+
+Measured on one Tacx Flux 2, with power meter pedals recording the same rides
+([details](ISSUES.md)):
+
+| Ride | Pedals above trainer |
+|---|---|
+| Trainer Check, four ERG steps | 3.5 % |
+| Power Check, whole ride | 6 % (2–9 % by step) |
+| Ramp Test, 100–280 W, first day | 3.0 % |
+| Ramp Test, 100–280 W, second day | 3.2 % |
+
+Single ramp steps differed by up to 11 %. Other trainers, meters and drivetrains will differ.
 
 To put a workout on a Garmin Edge, connect it with a USB cable, select the workout and choose
 **File → Send to …** with the device's name, or right-click the workout. Eject the device

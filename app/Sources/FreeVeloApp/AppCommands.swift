@@ -66,6 +66,7 @@ private struct UndoItems: View {
 
 private struct FileItems: View {
     let context: MenuContext
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         let model = context.model
@@ -91,6 +92,19 @@ private struct FileItems: View {
             }
             if model.garmin.drives.isEmpty {
                 Button("Send to Edge") {}.disabled(true)
+            }
+            ForEach(model.garmin.drives.filter { $0.device.activityFolder != nil }) { drive in
+                Button("Import Rides from \(drive.name)") {
+                    context.perform {
+                        // The result shows with the estimate, in Settings.
+                        openSettings()
+                        Task { await model.importRides(from: drive) }
+                    }
+                }
+                .disabled(model.isImportingRides)
+            }
+            if !model.garmin.drives.contains(where: { $0.device.activityFolder != nil }) {
+                Button("Import Rides from Edge") {}.disabled(true)
             }
             Divider()
             rideFileItems

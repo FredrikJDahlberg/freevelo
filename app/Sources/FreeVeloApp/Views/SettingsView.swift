@@ -24,6 +24,8 @@ struct SettingsView: View {
                 }
             }
 
+            PowerEstimateSection(model: model)
+
             Section {
                 Picker("Edit zones in", selection: $unit) {
                     Text("Watts").tag(Unit.watts)
@@ -63,6 +65,8 @@ struct SettingsView: View {
                     }
                 }
             }
+
+            PowerMeterSection(model: model)
         }
         .formStyle(.grouped)
         .frame(width: 460, height: 876)
@@ -130,7 +134,7 @@ struct SettingsView: View {
 
 /// A number that is applied on Return or when the field loses focus, not on every keystroke,
 /// so that limits do not interfere with typing.
-private struct NumberField: View {
+struct NumberField: View {
     let label: String
     let value: Double
     let decimals: Int

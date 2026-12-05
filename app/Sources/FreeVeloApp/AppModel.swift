@@ -123,6 +123,9 @@ final class AppModel {
         controlMode = defaults.string(forKey: "controlMode").flatMap(ControlMode.init) ?? .erg
         baseGrade = defaults.object(forKey: "baseGrade") as? Double ?? 2
         freeRidePower = defaults.object(forKey: "freeRidePower") as? Int ?? 150
+        meterCorrections = defaults.data(forKey: "meterCorrections")
+            .flatMap { try? JSONDecoder().decode(PowerCorrections.self, from: $0) }
+            ?? PowerCorrections()
         builtIn = WorkoutOrder.apply(
             defaults.stringArray(forKey: "builtInOrder") ?? [], to: BuiltInWorkouts.all)
         // The first in the list is the one chosen at launch.
@@ -457,6 +460,64 @@ final class AppModel {
             fileProblem = "Could not send the workout to \(drive.name): \(error.localizedDescription)"
             return false
         }
+    }
+
+    /// How the power meters are brought to one scale for the estimate.
+    var meterCorrections: PowerCorrections {
+        didSet {
+            defaults.set(try? JSONEncoder().encode(meterCorrections), forKey: "meterCorrections")
+        }
+    }
+
+    /// The corrections in force: what the rider entered, and otherwise what has been measured.
+    var appliedCorrections: PowerCorrections {
+        meterCorrections.filled(with: powerSummary?.differences ?? [])
+    }
+
+    /// The estimate, with the corrections applied; `nil` until the rides have been read.
+    var powerEstimate: PowerEstimate? {
+        powerSummary.map {
+            PowerEstimate(rides: $0.rides, now: $0.date, corrections: appliedCorrections)
+        }
+    }
+
+    /// The efforts of the saved and imported rides; `nil` until first read.
+    private(set) var powerSummary: PowerSummary?
+    private(set) var isImportingRides = false
+    /// How the latest import went.
+    private(set) var rideImportMessage: String?
+
+    func refreshPowerSummary() async {
+        let (store, saved, date) = (rideStore, rides, now())
+        powerSummary = await Task.detached { store.powerSummary(of: saved, now: date) }.value
+    }
+
+    /// Reads the rides new on a connected Garmin device into the power estimate.
+    func importRides(from drive: GarminDrives.Drive) async {
+        guard !isImportingRides, let path = drive.device.activityFolder else { return }
+        isImportingRides = true
+        rideImportMessage = nil
+        defer { isImportingRides = false }
+        let (store, saved, date, name) = (rideStore, rides, now(), drive.name)
+        let folder = drive.id.appending(path: path)
+        do {
+            let report = try await Task.detached {
+                var history = store.powerHistory()
+                let report = try history.importActivities(
+                    from: folder, device: name, now: date,
+                    trainerRides: store.recent(saved, now: date))
+                try store.save(history)
+                return report
+            }.value
+            var parts = [report.added == 1 ? "1 ride added" : "\(report.added) rides added"]
+            if report.short > 0 { parts.append("\(report.short) under 10 km left out") }
+            if report.failed > 0 { parts.append("\(report.failed) could not be read") }
+            rideImportMessage = parts.joined(separator: ", ") + "."
+        } catch {
+            rideImportMessage =
+                "Could not import rides from \(name): \(error.localizedDescription)"
+        }
+        await refreshPowerSummary()
     }
 
     func eject(_ drive: GarminDrives.Drive) {

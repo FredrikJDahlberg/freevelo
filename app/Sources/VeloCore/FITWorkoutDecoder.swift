@@ -282,6 +282,8 @@ public enum FITWorkoutDecoder {
 
         var definitions: [Int: Definition] = [:]
         var records: [Record] = []
+        // The latest full timestamp, which a compressed header counts on from.
+        var timestamp: UInt32 = 0
         while offset < end {
             let header = try take(1)[0]
             let compressed = header & 0x80 != 0
@@ -314,8 +316,17 @@ public enum FITWorkoutDecoder {
                     values[field.number] = try take(field.size)
                 }
                 _ = try take(definition.developerBytes)
-                records.append(Record(
-                    number: definition.number, bigEndian: definition.bigEndian, fields: values))
+                var record = Record(
+                    number: definition.number, bigEndian: definition.bigEndian, fields: values)
+                if compressed {
+                    // The header holds the low five bits of the time.
+                    timestamp &+= (UInt32(header & 0x1F) &- timestamp) & 0x1F
+                    let bytes = (0..<4).map { UInt8(truncatingIfNeeded: timestamp >> ($0 * 8)) }
+                    record.fields[253] = definition.bigEndian ? bytes.reversed() : bytes
+                } else if let full = record.uint(253) {
+                    timestamp = full
+                }
+                records.append(record)
             }
         }
         return records
@@ -324,11 +335,14 @@ public enum FITWorkoutDecoder {
     /// CRC-16/ARC, as used by FIT.
     static func crc(_ bytes: some Sequence<UInt8>) -> UInt16 {
         bytes.reduce(0) { crc, byte in
-            var value = crc ^ UInt16(byte)
-            for _ in 0..<8 {
-                value = value & 1 != 0 ? value >> 1 ^ 0xA001 : value >> 1
-            }
-            return value
+            crc >> 8 ^ crcTable[Int(UInt8(truncatingIfNeeded: crc) ^ byte)]
+        }
+    }
+
+    /// The checksum of each byte value, so that long activity files are not slow to check.
+    private static let crcTable: [UInt16] = (0..<256).map { byte in
+        (0..<8).reduce(UInt16(byte)) { value, _ in
+            value & 1 != 0 ? value >> 1 ^ 0xA001 : value >> 1
         }
     }
 }

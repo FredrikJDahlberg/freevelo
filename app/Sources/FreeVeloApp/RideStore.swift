@@ -14,8 +14,20 @@ struct SavedRide: Codable, Identifiable, Equatable {
     var isDemo: Bool
 }
 
+/// The efforts behind the power estimate, and where the imported ones came from.
+struct PowerSummary: Equatable, Sendable {
+    /// As measured, before any correction.
+    var rides: [RideEfforts]
+    var date: Date
+    var recent: [RideEfforts] { PowerEstimate.recent(rides, now: date) }
+    var comparisons: [PowerComparison]
+    var differences: [MeterDifference] { MeterDifference.measured(comparisons, now: date) }
+    var device: String?
+    var imported: Date?
+}
+
 /// Rides on disk: a FIT activity file each, with a small summary beside it for the list.
-struct RideStore {
+struct RideStore: Sendable {
     let folder: URL
 
     static var standard: RideStore {
@@ -56,6 +68,43 @@ struct RideStore {
     func load(_ ride: SavedRide) throws -> RideActivity {
         try FITActivityDecoder.decode(
             Data(contentsOf: fitFile(ride.id)), name: ride.name, isDemo: ride.isDemo)
+    }
+
+    /// Kept in a folder of its own among the rides, so a temporary store has its own too.
+    private var historyFile: URL {
+        folder.appending(path: "Imported/garmin.json")
+    }
+
+    /// What has been read from Garmin devices.
+    func powerHistory() -> PowerHistory {
+        (try? JSONDecoder().decode(PowerHistory.self, from: Data(contentsOf: historyFile)))
+            ?? PowerHistory()
+    }
+
+    func save(_ history: PowerHistory) throws {
+        try FileManager.default.createDirectory(
+            at: historyFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(history).write(to: historyFile, options: .atomic)
+    }
+
+    /// The efforts of these saved rides and of what has been imported.
+    func powerSummary(of rides: [SavedRide], now: Date) -> PowerSummary {
+        let own = recent(rides, now: now, atLeast: RideEfforts.shortestFreeVeloRide)
+            .compactMap(RideEfforts.init)
+        let history = powerHistory()
+        return PowerSummary(
+            rides: own + history.rides, date: now,
+            comparisons: history.comparisons, device: history.device, imported: history.imported)
+    }
+
+    /// The saved rides, other than demos, within the estimate's period.
+    func recent(
+        _ rides: [SavedRide], now: Date, atLeast seconds: TimeInterval = 0
+    ) -> [RideActivity] {
+        let earliest = now.addingTimeInterval(-Double(PowerEstimate.days) * 86400)
+        return rides
+            .filter { !$0.isDemo && $0.start >= earliest && $0.timerSeconds >= seconds }
+            .compactMap { try? load($0) }
     }
 
     /// The newest first.

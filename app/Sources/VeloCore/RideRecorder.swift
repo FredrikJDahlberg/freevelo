@@ -86,7 +86,7 @@ public struct RideStatistics: Equatable, Sendable {
     }
 
     /// The fourth-power mean of the 30 second rolling average power.
-    private static func normalized(_ power: [Int]) -> Int? {
+    static func normalized(_ power: [Int]) -> Int? {
         let window = 30
         guard power.count >= window else { return nil }
         var sum = power[..<window].reduce(0, +)
