@@ -131,3 +131,45 @@ private func recordedRide() -> RideRecorder {
         }
     }
 }
+
+@Suite struct RideResumeTests {
+    @Test func carriesOnASavedRide() throws {
+        var first = RideRecorder(name: "Test", first: moment(0, timer: 0))
+        for tick in 1...120 {
+            let t = Double(tick) / 4
+            first.update(moment(t, timer: t, power: 100))
+        }
+        // Saved, read back, and the app relaunched 100 s after the ride began.
+        let saved = try #require(first.activity)
+        let read = try FITActivityDecoder.decode(
+            FITActivityEncoder.encode(saved), name: "Test", isDemo: false)
+        let resumedAt = moment(100, timer: read.timerSeconds, power: 250)
+        var recorder = try #require(RideRecorder(resuming: read, first: resumedAt))
+        for tick in 1...80 {
+            let t = Double(tick) / 4
+            recorder.update(moment(100 + t, timer: read.timerSeconds + t, power: 250))
+        }
+        let ride = try #require(recorder.activity)
+        #expect(ride.start == read.start)
+        #expect(ride.timerSeconds == read.timerSeconds + 20)
+        #expect(Set(ride.samples.map(\.time)).count == ride.samples.count)
+        #expect(ride.samples.count > read.samples.count)
+        #expect(ride.samples.allSatisfy { $0.lap == 0 })
+        #expect(ride.laps.count == 1)
+        #expect(ride.laps[0].start == read.start)
+        #expect(ride.laps[0].timerSeconds == ride.timerSeconds)
+        // The gap is a pause: the timer stopped, then started again, then stopped.
+        #expect(ride.events.map(\.running) == [true, false, true, false])
+        // And the result is a file that reads back.
+        let again = try FITActivityDecoder.decode(
+            FITActivityEncoder.encode(ride), name: "Test", isDemo: false)
+        #expect(again.samples.count == ride.samples.count)
+    }
+
+    @Test func cannotResumeAnEmptyRide() {
+        let empty = RideActivity(
+            name: "x", isDemo: false, start: begin, end: begin, timerSeconds: 0, distance: 0,
+            samples: [], laps: [], events: [])
+        #expect(RideRecorder(resuming: empty, first: moment(1, timer: 0)) == nil)
+    }
+}

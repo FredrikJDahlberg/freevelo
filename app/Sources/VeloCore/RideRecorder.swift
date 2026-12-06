@@ -153,6 +153,27 @@ public struct RideRecorder: Sendable {
         update(moment)
     }
 
+    /// Carries on a ride that was saved and then interrupted, as read back by
+    /// `FITActivityDecoder`. The time since its last record counts as a pause. The ride's last
+    /// lap is opened again and continues, whatever step `moment` is on, so it suits a ride with
+    /// a single step.
+    public init?(resuming ride: RideActivity, first moment: Moment) {
+        guard let last = ride.laps.last, !ride.samples.isEmpty else { return nil }
+        name = ride.name
+        start = ride.start
+        isDemo = ride.isDemo
+        samples = ride.samples
+        laps = Array(ride.laps.dropLast())
+        events = ride.events
+        lapStart = (
+            last.start, ride.timerSeconds - last.timerSeconds, ride.distance - last.distance)
+        step = moment.step
+        // Not running, so that the update below records the timer starting again.
+        latest = moment
+        latest.isRunning = false
+        update(moment)
+    }
+
     /// False once an update has reported that the ride is paused or over.
     public var isRunning: Bool { latest.isRunning }
 

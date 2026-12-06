@@ -52,6 +52,14 @@ swift test --filter FITWorkoutDecoderTests   # one suite
 - Device warnings come from `DeviceConnection.message`. `TrainerController.problem` holds command failures until the trainer next accepts a command. The controller also follows the trainer's status: after a reset, lost control or a stop it requests control, starts and sends the mode again. Control lost to another app (status `0xFF`) and a refused or failed request are asked for again after 5 s, so as not to fight the other app (a Flux 2 has failed it with ATT error `0x80` for minutes on end after a **Disconnect**); and a reply that may answer a command given up on after 3 s is not trusted: that command is sent again.
 - Tests and scratch harnesses that create an `AppModel` must pass temporary `WorkoutLibrary` and `RideStore` folders and a temporary `TrainerLog`.
 
+## Pedal Recorder (iPhone)
+
+`app/iOS/PedalRecorder.xcodeproj` is a small iPhone app that records a Bluetooth power meter (Favero Assioma and the like, standard Cycling Power service `0x1818`) into a FIT activity file. It uses `VeloCore`'s `RideRecorder` and `FITActivityEncoder`, and `CyclingPowerMeasurement` and `CadenceCalculator` (cadence from crank revolutions) for the readings.
+
+- Build for the simulator: `xcodebuild -project app/iOS/PedalRecorder.xcodeproj -scheme PedalRecorder -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build`. Running on a phone needs a signing team and a bundle identifier of your own (it is `com.example.PedalRecorder`).
+- Readings drive the recording as well as a timer, because the app records in the background (`bluetooth-central`) where timers are suspended. Rides are FIT files in the app's Documents folder, which the Files app shows, saved every 30 s.
+- The recording has no speed or distance, so it is an indoor cycling activity of power and cadence only.
+
 ## Running the web prototype
 
 ```sh
