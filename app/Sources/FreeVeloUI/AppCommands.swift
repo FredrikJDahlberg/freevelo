@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 import VeloCore
 
@@ -271,3 +272,4 @@ private struct DeviceItems: View {
         .disabled(!context.available)
     }
 }
+#endif

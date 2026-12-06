@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 
 /// Makes quitting safe: asks about a ride in progress, never silently drops an unsaved one,
@@ -114,3 +115,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 }
+#endif

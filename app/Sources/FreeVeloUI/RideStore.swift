@@ -31,8 +31,14 @@ struct RideStore: Sendable {
     let folder: URL
 
     static var standard: RideStore {
+#if os(macOS)
         RideStore(folder: URL.applicationSupportDirectory
             .appending(path: "FreeVelo/Rides", directoryHint: .isDirectory))
+#else
+        // In Documents, which the Files app shows, so that the rides can be copied out.
+        RideStore(folder: URL.documentsDirectory
+            .appending(path: "Rides", directoryHint: .isDirectory))
+#endif
     }
 
     func fitFile(_ id: String) -> URL {

@@ -62,6 +62,10 @@ final class TrainerConnection: NSObject, DeviceConnection {
     /// The operation sent last, until its reply comes.
     @ObservationIgnored private var awaitingReply: String?
 
+    /// Called after each power, cadence or heart rate reading arrives. The iPad app uses it to
+    /// keep the ride going in the background, where its timer is not run.
+    @ObservationIgnored var onReading: (@MainActor () -> Void)?
+
     init(log: TrainerLog) {
         self.log = log
         super.init()
@@ -590,13 +594,17 @@ extension TrainerConnection: @preconcurrency CBPeripheralDelegate {
             if let value = bike.power { power = (value, now) }
             if let value = bike.cadence { cadence = (value, now) }
             if let value = bike.heartRate { heartRate = (value, now) }
+            onReading?()
         case Self.cyclingPowerMeasurement:
             let value = BikeData.parseCyclingPower(data)
             if cyclingPowerSampler.shouldLog(data, now: now) {
                 log.write("Cycling power: \(value.map(String.init) ?? "unreadable") "
                     + "[\(FTMSText.hex(data))]")
             }
-            if let value { power = (value, now) }
+            if let value {
+                power = (value, now)
+                onReading?()
+            }
         case Self.controlPoint:
             log.write("Reply \(FTMSText.response(data)) [\(FTMSText.hex(data))]")
             awaitingReply = nil

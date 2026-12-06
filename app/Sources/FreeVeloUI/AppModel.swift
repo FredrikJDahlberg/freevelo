@@ -31,6 +31,10 @@ final class AppModel {
     var importProblems: [String] = []
     /// A failure to export or delete a workout, for display.
     var fileProblem: String?
+    /// A file waiting for the rider to choose where to save it (iPad).
+    var exportOffer: ExportOffer?
+    /// True while the rider chooses Power Recorder rides to import (iPad).
+    var choosingRecorderRides = false
 
     /// In the reference meter's watts, like FTP and the targets.
     private(set) var power = 0
@@ -120,6 +124,9 @@ final class AppModel {
     @ObservationIgnored let rideStore: RideStore
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var loop: Task<Void, Never>?
+    /// When the ride was last advanced, by the loop or, in the background, by a reading.
+    @ObservationIgnored private var lastTickAt = ContinuousClock.now
+    @ObservationIgnored private var isInBackground = false
     @ObservationIgnored private var activity: NSObjectProtocol?
     @ObservationIgnored private var energy = 0.0
     @ObservationIgnored private var lastSampleAt = -1.0
@@ -204,6 +211,7 @@ final class AppModel {
         trainer.connectRemembered()
         heartRateMonitor.connectRemembered()
         garmin.watch()
+        trainer.onReading = { [weak self] in self?.catchUp() }
         loop = Task { [weak self] in
             let clock = ContinuousClock()
             var due = clock.now
@@ -216,9 +224,49 @@ final class AppModel {
                 // delays would otherwise make the countdown uneven.
                 let elapsed = (due - last) / .seconds(1)
                 // The limit stops a sleeping Mac from skipping through the workout.
+                self?.lastTickAt = clock.now
                 self?.tick(min(elapsed, 5))
             }
         }
+    }
+
+    // MARK: Leaving and returning (iPad)
+
+    /// The app is no longer on screen. Its timer may not run now, but the trainer's readings keep
+    /// arriving while it is connected, so they move the ride on (`catchUp`). The ride is saved
+    /// first, in case iPadOS ends the app.
+    func enteredBackground() {
+        isInBackground = true
+        if engine.isActive { _ = saveRide() }
+        saveFinishedRides()
+    }
+
+    /// Back on screen: the timer takes over again, and files changed meanwhile (workouts copied
+    /// in with the Files app) are read, as is any ride that could not be saved before.
+    func returnedToForeground() {
+        isInBackground = false
+        lastTickAt = ContinuousClock.now
+        loadImported()
+        if !isRiding { rides = rideStore.list() }
+        saveFinishedRides()
+    }
+
+    /// The app is being ended: the ride is saved and the trainer let go, as far as there is time.
+    func prepareToTerminate() {
+        if engine.isActive { _ = saveRide() }
+        saveFinishedRides()
+        if trainer.isConnected { trainer.disconnect() }
+    }
+
+    /// Advances the ride on a trainer reading while in the background, by the time since the last
+    /// tick, so that a ride goes on with the screen locked.
+    private func catchUp() {
+        guard isInBackground else { return }
+        let clock = ContinuousClock.now
+        let elapsed = (clock - lastTickAt) / .seconds(1)
+        guard elapsed >= 0.25 else { return }
+        lastTickAt = clock
+        tick(min(elapsed, 5))
     }
 
     /// The target given to the trainer in ERG mode: the step's, after the entry ramp.
@@ -758,6 +806,20 @@ final class AppModel {
         }
         if lastSavedRide?.id == id { lastSavedRide = nil }
         rides = rideStore.list().filter { $0.id != autosaved?.id || recorder == nil }
+    }
+
+    /// The FIT file of a workout, as it is saved.
+    func fileData(for workout: Workout) -> Data {
+        library.fileData(for: workout)
+    }
+
+    /// Offers a file to be saved where the rider chooses, reporting a failure to make it.
+    func offerExport(named name: String, data: () throws -> Data) {
+        do {
+            exportOffer = ExportOffer(name: name, data: try data())
+        } catch {
+            fileProblem = error.localizedDescription
+        }
     }
 
     func exportRide(_ ride: SavedRide, to url: URL) {

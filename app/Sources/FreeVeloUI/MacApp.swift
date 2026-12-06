@@ -1,12 +1,16 @@
+#if os(macOS)
 import SwiftUI
 
-@main
-struct FreeVeloApp: App {
+/// The Mac app's scenes. The executable target only starts it, so that another app (the iPad's)
+/// can share everything else in this module.
+public struct FreeVeloMacApp: App {
     @State private var model = AppModel()
     @State private var screen = Screen()
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
-    var body: some Scene {
+    public init() {}
+
+    public var body: some Scene {
         Window("FreeVelo", id: "main") {
             ContentView(model: model, screen: screen)
                 .frame(minWidth: 1000, minHeight: 640)
@@ -28,3 +32,4 @@ struct FreeVeloApp: App {
         }
     }
 }
+#endif

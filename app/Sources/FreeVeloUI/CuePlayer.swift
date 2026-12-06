@@ -8,6 +8,16 @@ final class CuePlayer {
     private let countdown = CuePlayer.beep(frequency: 880, seconds: 0.15)
     private let change = CuePlayer.beep(frequency: 1320, seconds: 0.5)
 
+#if os(iOS)
+    init() {
+        // The beeps are heard over music, and with the screen locked and the silent switch on,
+        // as the `audio` background mode allows.
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, options: .mixWithOthers)
+        try? session.setActive(true)
+    }
+#endif
+
     func play(_ cue: StepCue) {
         let player = cue == .change ? change : countdown
         player?.currentTime = 0

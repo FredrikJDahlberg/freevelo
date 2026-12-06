@@ -171,7 +171,7 @@ struct WorkoutEditor: View {
     /// Ends any typing first: some entries are applied only when their field loses focus,
     /// and a keyboard shortcut leaves it focused.
     private func commitAndSave() {
-        NSApp.keyWindow?.makeFirstResponder(nil)
+        resignTyping()
         // The field applies its entry in the next update.
         DispatchQueue.main.async(execute: save)
     }

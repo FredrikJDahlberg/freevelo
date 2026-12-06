@@ -5,7 +5,9 @@ import VeloCore
 struct ContentView: View {
     @Bindable var model: AppModel
     @Bindable var screen: Screen
+#if os(macOS)
     @Environment(\.controlActiveState) private var windowState
+#endif
 
     var body: some View {
         NavigationSplitView {
@@ -23,13 +25,30 @@ struct ContentView: View {
             }
             .toolbar { toolbar }
         }
+#if os(macOS)
         .onChange(of: windowState, initial: true) { _, state in
             screen.isMainWindowKey = state == .key
         }
+#endif
         // Once a ride starts the workout screen stays, also after it.
         .onChange(of: model.isRiding) { _, riding in
             if riding { screen.viewedRideID = nil }
         }
+#if !os(macOS)
+        .sheet(isPresented: $screen.showingSettings) {
+            NavigationStack {
+                SettingsView(model: model)
+                    .navigationTitle("Settings")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { screen.showingSettings = false }
+                        }
+                    }
+            }
+            .preferredColorScheme(.dark)
+        }
+#endif
         .sheet(item: $screen.editing) { request in
             WorkoutEditor(model: model, request: request)
         }
@@ -53,6 +72,33 @@ struct ContentView: View {
         ) {
         } message: {
             Text(model.fileProblem ?? "")
+        }
+        // Each dialog has a view of its own: several on one view can silence each other.
+        .background {
+            Color.clear.fileExporter(
+                isPresented: Binding(
+                    get: { model.exportOffer != nil },
+                    set: { if !$0 { model.exportOffer = nil } }),
+                document: FITDocument(data: model.exportOffer?.data ?? Data()),
+                contentType: FITDocument.fit,
+                defaultFilename: model.exportOffer?.name
+            ) { result in
+                if case .failure(let error) = result {
+                    model.fileProblem = error.localizedDescription
+                }
+            }
+        }
+        .background {
+            Color.clear.fileImporter(
+                isPresented: $model.choosingRecorderRides,
+                allowedContentTypes: [FITDocument.fit, .folder],
+                allowsMultipleSelection: true
+            ) { result in
+                switch result {
+                case .success(let urls): Task { await model.importRecorderRides(urls) }
+                case .failure(let error): model.importProblems = [error.localizedDescription]
+                }
+            }
         }
         .fileImporter(
             isPresented: $screen.importing,

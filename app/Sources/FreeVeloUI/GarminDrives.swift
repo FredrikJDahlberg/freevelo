@@ -1,8 +1,13 @@
-import AppKit
+import Foundation
 import Observation
 import VeloCore
+#if os(macOS)
+import AppKit
+#endif
 
 /// The Garmin devices connected as drives, which workouts can be copied to.
+///
+/// Only the Mac sees mounted drives. On the iPad there are never any, so nothing here is offered.
 @MainActor @Observable
 final class GarminDrives {
     struct Drive: Identifiable, Equatable {
@@ -13,6 +18,8 @@ final class GarminDrives {
     }
 
     private(set) var drives: [Drive] = []
+
+#if os(macOS)
     @ObservationIgnored private var watching = false
 
     /// Looks for connected devices now, and whenever a drive comes or goes.
@@ -64,4 +71,13 @@ final class GarminDrives {
             Task { @MainActor in failed(reason) }
         }
     }
+#else
+    func watch() {}
+
+    func send(_ data: Data, named name: String, to drive: Drive) throws {
+        throw CocoaError(.featureUnsupported)
+    }
+
+    func eject(_ drive: Drive, failed: @escaping @MainActor (String) -> Void) {}
+#endif
 }

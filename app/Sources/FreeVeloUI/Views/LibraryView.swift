@@ -71,10 +71,12 @@ struct LibraryView: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .selectionDisabled()
         } else {
+#if os(macOS)
             Button("Show Ride Files in Finder", systemImage: "folder") {
                 FileActions.showInFinder(model.rides[0], from: model)
             }
             .buttonStyle(.borderless)
+#endif
         }
         ForEach(model.rides) { ride in
             VStack(alignment: .leading, spacing: 2) {
@@ -87,7 +89,9 @@ struct LibraryView: View {
             .padding(.vertical, 2)
             .accessibilityElement(children: .combine)
             .accessibilityActions {
+#if os(macOS)
                 Button("Show in Finder") { FileActions.showInFinder(ride, from: model) }
+#endif
                 Button("Export FIT File…") { FileActions.export(ride, from: model) }
                 Button("Delete…") { screen.deletingRide = ride }
             }
@@ -96,7 +100,9 @@ struct LibraryView: View {
             .opacity(model.isRiding ? 0.4 : 1)
             .help("Select to see this ride’s details")
             .contextMenu {
+#if os(macOS)
                 Button("Show in Finder") { FileActions.showInFinder(ride, from: model) }
+#endif
                 Button("Export FIT File…") { FileActions.export(ride, from: model) }
                 Divider()
                 Button("Delete…", role: .destructive) { screen.deletingRide = ride }
@@ -200,10 +206,14 @@ struct LibraryView: View {
             HStack {
                 Text("FTP \(model.profile.ftp) W · \(model.meterCorrections.reference.name)")
                 Spacer()
+#if os(macOS)
                 SettingsLink {
                     Label("Settings", systemImage: "gearshape")
                 }
                 .help("FTP, power zones and rider weight (⌘,)")
+#else
+                Button("Settings", systemImage: "gearshape") { screen.showingSettings = true }
+#endif
             }
         }
         .padding([.horizontal, .bottom], 12)

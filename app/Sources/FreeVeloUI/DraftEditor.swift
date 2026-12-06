@@ -1,5 +1,5 @@
-import AppKit
 import Observation
+import SwiftUI
 import VeloCore
 
 /// The workout being edited, with its undo history. The editor and the Edit menu share it.
@@ -30,8 +30,19 @@ final class DraftEditor {
 
     /// A field being typed in could put its old text back, so typing is ended first.
     private func endTyping(then change: @escaping (DraftEditor) -> Void) {
-        NSApp.keyWindow?.makeFirstResponder(nil)
+        resignTyping()
         // The field applies its entry in the next update.
         DispatchQueue.main.async { change(self) }
     }
+}
+
+/// Takes the keyboard away from the field being typed in, so that it applies its entry.
+@MainActor
+func resignTyping() {
+#if os(macOS)
+    NSApp.keyWindow?.makeFirstResponder(nil)
+#else
+    UIApplication.shared.sendAction(
+        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+#endif
 }

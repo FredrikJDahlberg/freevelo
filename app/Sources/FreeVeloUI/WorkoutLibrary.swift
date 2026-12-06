@@ -7,8 +7,14 @@ struct WorkoutLibrary {
     let folder: URL
 
     static var standard: WorkoutLibrary {
+#if os(macOS)
         WorkoutLibrary(folder: URL.applicationSupportDirectory
             .appending(path: "FreeVelo/Workouts", directoryHint: .isDirectory))
+#else
+        // In Documents, which the Files app shows, so that workouts can be copied in and out.
+        WorkoutLibrary(folder: URL.documentsDirectory
+            .appending(path: "Workouts", directoryHint: .isDirectory))
+#endif
     }
 
     func load() -> [Workout] {

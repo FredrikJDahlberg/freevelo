@@ -12,9 +12,14 @@ public struct TrainerLog: Sendable {
         self.file = file
     }
 
-    /// `~/Library/Logs/FreeVelo/trainer.log`.
+    /// `~/Library/Logs/FreeVelo/trainer.log` on the Mac; `Logs/trainer.log` in the iPad app's
+    /// Documents folder, which the Files app shows.
     public static var standard: TrainerLog {
+#if os(macOS)
         TrainerLog(file: URL.libraryDirectory.appending(path: "Logs/FreeVelo/trainer.log"))
+#else
+        TrainerLog(file: URL.documentsDirectory.appending(path: "Logs/trainer.log"))
+#endif
     }
 
     public var previousFile: URL {

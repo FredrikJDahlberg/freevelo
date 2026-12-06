@@ -47,9 +47,11 @@ struct RideDetailView: View {
             Button("Export FIT File…", systemImage: "square.and.arrow.up") {
                 FileActions.export(ride, from: model)
             }
+#if os(macOS)
             Button("Show in Finder", systemImage: "folder") {
                 FileActions.showInFinder(ride, from: model)
             }
+#endif
             Button("Delete…", systemImage: "trash", role: .destructive) {
                 screen.deletingRide = ride
             }

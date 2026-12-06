@@ -1,3 +1,4 @@
+#if os(macOS)
 import SwiftUI
 
 /// Enables or disables the close button of the window it is in. A disabled button also stops ⌘W.
@@ -25,3 +26,4 @@ struct CloseButtonState: NSViewRepresentable {
         view.enabled = enabled
     }
 }
+#endif
