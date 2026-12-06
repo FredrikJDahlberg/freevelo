@@ -30,6 +30,8 @@ final class RecorderModel {
     private(set) var isRestored = false
 
     @ObservationIgnored private var recorder: RideRecorder?
+    /// The meter the ride is recorded from, as far as it has said.
+    @ObservationIgnored private var powerMeter: PowerMeter?
     @ObservationIgnored private var lastTick: Date?
     @ObservationIgnored private var lastSave = Date.distantPast
     @ObservationIgnored private var ticker: Timer?
@@ -79,6 +81,7 @@ final class RecorderModel {
         state = .paused
         save()
         recorder = nil
+        powerMeter = nil
         interrupted = nil
         isRestored = false
         fileURL = nil
@@ -98,6 +101,7 @@ final class RecorderModel {
 
     private func tick() {
         let reading = meter.freshReading()
+        if let identity = meter.identity { powerMeter = identity }
         power = reading?.power ?? 0
         cadence = reading?.cadence ?? 0
         rightBalance = reading?.rightBalance
@@ -119,6 +123,7 @@ final class RecorderModel {
         } else {
             recorder?.update(moment)
         }
+        if let powerMeter { recorder?.powerMeter = powerMeter }
         if let activity = recorder?.activity { averagePower = activity.statistics.averagePower }
         if now.timeIntervalSince(lastSave) >= 30 { save() }
     }
@@ -151,6 +156,7 @@ final class RecorderModel {
             return
         }
         interrupted = ride
+        powerMeter = ride.powerMeter
         fileURL = url
         timerSeconds = ride.timerSeconds
         averagePower = ride.statistics.averagePower

@@ -9,6 +9,7 @@ public enum FITActivityDecoder {
         static let lap = 19
         static let record = 20
         static let event = 21
+        static let deviceInfo = 23
     }
 
     private static let activityFileType: UInt32 = 4
@@ -49,10 +50,18 @@ public enum FITActivityDecoder {
                 break
             }
         }
+        let sensor = messages.first {
+            $0.number == Message.deviceInfo && $0.uint(1) == GarminActivity.bikePower
+        }
+        let meter = sensor.flatMap { sensor in
+            sensor.uint(2).map {
+                PowerMeter.listed(manufacturer: Int($0), product: Int(sensor.uint(4) ?? 0))
+            }
+        }
         return RideActivity(
             name: name, isDemo: isDemo, start: start, end: end,
             timerSeconds: scaled(session, 8, by: 1000), distance: scaled(session, 9, by: 100),
-            samples: samples, laps: laps, events: events)
+            samples: samples, laps: laps, events: events, powerMeter: meter)
     }
 
     private static func integer(_ message: FITWorkoutDecoder.Record, _ field: Int) -> Int? {

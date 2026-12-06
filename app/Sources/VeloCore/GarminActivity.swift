@@ -13,7 +13,8 @@ public enum GarminActivity {
     private static let cycling: UInt32 = 2
     /// A device info's source type and ANT+ device types.
     private static let antPlus: UInt32 = 1
-    private static let bikePower: UInt32 = 11
+    static let bluetoothLowEnergy: UInt32 = 3
+    static let bikePower: UInt32 = 11
     private static let fitnessEquipment: UInt32 = 17
 
     public struct Ride: Sendable {
@@ -29,7 +30,8 @@ public enum GarminActivity {
 
     private static func meter(_ messages: [FITWorkoutDecoder.Record]) -> PowerMeter {
         let sensors = messages.filter {
-            $0.number == Message.deviceInfo && $0.uint(25) ?? antPlus == antPlus
+            $0.number == Message.deviceInfo
+                && [antPlus, bluetoothLowEnergy].contains($0.uint(25) ?? antPlus)
         }
         let powerMeters = sensors.filter { $0.uint(1) == bikePower }.compactMap { sensor in
             sensor.uint(2).map {

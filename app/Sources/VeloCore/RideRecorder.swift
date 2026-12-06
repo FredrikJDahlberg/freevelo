@@ -40,6 +40,9 @@ public struct RideActivity: Sendable {
     public var samples: [RideSample]
     public var laps: [RideLap]
     public var events: [Event]
+    /// The power meter on the bike that measured the ride, if the recording knows it. The
+    /// trainer's own rides leave it out.
+    public var powerMeter: PowerMeter? = nil
 
     public var statistics: RideStatistics {
         RideStatistics(samples: samples, timerSeconds: timerSeconds, distance: distance)
@@ -133,6 +136,8 @@ public struct RideRecorder: Sendable {
     public let name: String
     public let start: Date
     public var isDemo = false
+    /// The power meter on the bike, once known, written into the ride.
+    public var powerMeter: PowerMeter?
 
     private var samples: [RideSample] = []
     private var laps: [RideLap] = []
@@ -162,6 +167,7 @@ public struct RideRecorder: Sendable {
         name = ride.name
         start = ride.start
         isDemo = ride.isDemo
+        powerMeter = ride.powerMeter
         samples = ride.samples
         laps = Array(ride.laps.dropLast())
         events = ride.events
@@ -214,7 +220,7 @@ public struct RideRecorder: Sendable {
         return RideActivity(
             name: name, isDemo: isDemo, start: start, end: latest.time,
             timerSeconds: latest.timerSeconds, distance: latest.distance,
-            samples: samples, laps: allLaps, events: allEvents)
+            samples: samples, laps: allLaps, events: allEvents, powerMeter: powerMeter)
     }
 
     private func lap(endingAt moment: Moment) -> RideLap {

@@ -31,11 +31,15 @@ final class PowerMeterConnection: NSObject {
     private(set) var found: [Found] = []
     private(set) var message: String?
     private(set) var reading: Reading?
+    /// What the connected meter says it is, once its device information has been read.
+    private(set) var identity: PowerMeter?
     /// Called on the main actor with every measurement.
     @ObservationIgnored var onReading: (() -> Void)?
 
     private static let service = CBUUID(string: "1818")
     private static let measurement = CBUUID(string: "2A63")
+    private static let information = CBUUID(string: "180A")
+    private static let manufacturerName = CBUUID(string: "2A29")
     private static let savedKey = "rememberedPowerMeter"
 
     @ObservationIgnored private var central: CBCentralManager?
@@ -93,6 +97,7 @@ final class PowerMeterConnection: NSObject {
         if let peripheral { central?.cancelPeripheralConnection(peripheral) }
         peripheral = nil
         reading = nil
+        identity = nil
         state = .idle
     }
 
@@ -155,7 +160,7 @@ extension PowerMeterConnection: CBCentralManagerDelegate {
             state = .connected(meter.name ?? "Power meter")
             wantedID = meter.identifier
             UserDefaults.standard.set(meter.identifier.uuidString, forKey: Self.savedKey)
-            meter.discoverServices([Self.service])
+            meter.discoverServices([Self.service, Self.information])
         }
     }
 
@@ -188,6 +193,9 @@ extension PowerMeterConnection: CBCentralManagerDelegate {
 extension PowerMeterConnection: CBPeripheralDelegate {
     nonisolated func peripheral(_ meter: CBPeripheral, didDiscoverServices error: Error?) {
         MainActor.assumeIsolated {
+            if let information = meter.services?.first(where: { $0.uuid == Self.information }) {
+                meter.discoverCharacteristics([Self.manufacturerName], for: information)
+            }
             guard let service = meter.services?.first(where: { $0.uuid == Self.service }) else {
                 message = "This device has no power service."
                 return
@@ -200,9 +208,13 @@ extension PowerMeterConnection: CBPeripheralDelegate {
         _ meter: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?
     ) {
         MainActor.assumeIsolated {
-            guard let characteristic = service.characteristics?
-                .first(where: { $0.uuid == Self.measurement }) else { return }
-            meter.setNotifyValue(true, for: characteristic)
+            let characteristics = service.characteristics ?? []
+            if let name = characteristics.first(where: { $0.uuid == Self.manufacturerName }) {
+                meter.readValue(for: name)
+            }
+            if let measurement = characteristics.first(where: { $0.uuid == Self.measurement }) {
+                meter.setNotifyValue(true, for: measurement)
+            }
         }
     }
 
@@ -211,6 +223,11 @@ extension PowerMeterConnection: CBPeripheralDelegate {
     ) {
         guard let data = characteristic.value else { return }
         MainActor.assumeIsolated {
+            if characteristic.uuid == Self.manufacturerName {
+                identity = String(data: data, encoding: .utf8)
+                    .flatMap { PowerMeter.bluetooth(manufacturerName: $0) }
+                return
+            }
             guard let measurement = CyclingPowerMeasurement(data) else { return }
             let time = now
             reading = Reading(

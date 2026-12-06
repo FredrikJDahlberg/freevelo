@@ -173,3 +173,42 @@ private func recordedRide() -> RideRecorder {
         #expect(RideRecorder(resuming: empty, first: moment(1, timer: 0)) == nil)
     }
 }
+
+@Suite struct RideMeterTests {
+    private func ride(meter: PowerMeter?) throws -> RideActivity {
+        var recorder = RideRecorder(name: "Test", first: moment(0, timer: 0, power: 150))
+        recorder.powerMeter = meter
+        for tick in 1...60 { recorder.update(moment(Double(tick), timer: Double(tick), power: 150)) }
+        return try #require(recorder.activity)
+    }
+
+    @Test func writesTheMeterIntoTheFileAndReadsItBack() throws {
+        let favero = PowerMeter.onBike(manufacturer: 263, product: 0)
+        let data = FITActivityEncoder.encode(try ride(meter: favero))
+        let decoded = try FITActivityDecoder.decode(data, name: "x", isDemo: false)
+        #expect(decoded.powerMeter == favero)
+        // The same file read as a Garmin device's: the meter is known there too.
+        let garmin = try GarminActivity.cyclingRides(in: data)
+        #expect(garmin.first?.meter == favero)
+    }
+
+    @Test func leavesOutWhatItDoesNotKnow() throws {
+        let data = FITActivityEncoder.encode(try ride(meter: nil))
+        #expect(try FITActivityDecoder.decode(data, name: "x", isDemo: false).powerMeter == nil)
+        let messages = try FITWorkoutDecoder.readMessages([UInt8](data))
+        #expect(!messages.contains { $0.number == 23 })
+    }
+
+    @Test func aResumedRideKeepsItsMeter() throws {
+        let favero = PowerMeter.onBike(manufacturer: 263, product: 0)
+        let saved = try ride(meter: favero)
+        let resumed = try #require(RideRecorder(resuming: saved, first: moment(70, timer: 61)))
+        #expect(resumed.activity?.powerMeter == favero)
+    }
+
+    @Test func namesTheMakerFromABluetoothName() {
+        #expect(PowerMeter.bluetooth(manufacturerName: "Favero Electronics Srl")
+            == .onBike(manufacturer: 263, product: 0))
+        #expect(PowerMeter.bluetooth(manufacturerName: "Nobody") == nil)
+    }
+}
