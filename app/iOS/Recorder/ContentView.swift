@@ -33,7 +33,7 @@ struct ContentView: View {
                     Section { Text(problem).foregroundStyle(.red) }
                 }
             }
-            .navigationTitle("Pedal Recorder")
+            .navigationTitle("Power Recorder")
             .sheet(isPresented: $choosing) { DevicePicker(meter: model.meter) }
         }
     }

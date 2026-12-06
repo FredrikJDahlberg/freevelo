@@ -114,7 +114,7 @@ final class RecorderModel {
         if recorder == nil {
             // The saved ride's file goes on being written, so there is still only one.
             recorder = interrupted.flatMap { RideRecorder(resuming: $0, first: moment) }
-                ?? RideRecorder(name: "Pedal Ride", first: moment)
+                ?? RideRecorder(name: "Power Ride", first: moment)
             interrupted = nil
         } else {
             recorder?.update(moment)
@@ -144,7 +144,7 @@ final class RecorderModel {
         let url = Self.folder.appending(path: file)
         guard let data = try? Data(contentsOf: url),
               let ride = try? FITActivityDecoder.decode(
-                data, name: "Pedal Ride", isDemo: false),
+                data, name: "Power Ride", isDemo: false),
               !ride.samples.isEmpty
         else {
             UserDefaults.standard.removeObject(forKey: Self.inProgressKey)
@@ -162,7 +162,7 @@ final class RecorderModel {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        return "\(formatter.string(from: start)) Pedal Ride.fit"
+        return "\(formatter.string(from: start)) Power Ride.fit"
     }
 
     private func loadRides() {

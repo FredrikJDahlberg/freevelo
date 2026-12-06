@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Pedal Recorder reads power and cadence from your Bluetooth power meter.</string>
+	<string>Power Recorder reads power and cadence from your Bluetooth power meter.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>
