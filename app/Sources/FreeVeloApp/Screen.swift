@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import UniformTypeIdentifiers
 import VeloCore
 
 /// What is open over the main window. The views and the menu bar share it.
@@ -75,6 +76,20 @@ enum FileActions {
     ) {
         if model.send(workout, to: drive) {
             screen.sent = SentWorkout(name: workout.name, drive: drive)
+        }
+    }
+
+    /// Chooses rides recorded by the Power Recorder, and reads them into the power estimate.
+    static func importRecorderRides(from model: AppModel) {
+        let panel = NSOpenPanel()
+        panel.title = "Import Power Recorder Rides"
+        panel.message = "Choose the FIT files from the Power Recorder, or a folder of them."
+        panel.allowedContentTypes = [UTType(filenameExtension: "fit") ?? .data, .folder]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
+        if panel.runModal() == .OK {
+            let urls = panel.urls
+            Task { await model.importRecorderRides(urls) }
         }
     }
 

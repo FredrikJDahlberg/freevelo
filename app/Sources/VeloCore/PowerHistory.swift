@@ -8,6 +8,8 @@ public struct PowerHistory: Codable, Equatable, Sendable {
         public var added = 0
         /// Cycling rides left out for being short.
         public var short = 0
+        /// Rides left out for being before the estimate's period.
+        public var old = 0
         /// Files that could not be read. They are tried again next time.
         public var failed = 0
     }
@@ -61,6 +63,45 @@ public struct PowerHistory: Codable, Equatable, Sendable {
         }
         device = name
         imported = now
+        return report
+    }
+
+    /// Reads files recorded by a phone from one power meter, such as the Power Recorder's. They
+    /// are the rider's own, so any file is read, wherever it is. A ride counts if it lasted as
+    /// long as a FreeVelo ride must, since it has no distance. It is compared with FreeVelo's
+    /// rides at the same time, which measures the meter against the trainer.
+    public mutating func importRecorderFiles(
+        _ files: [URL], now: Date, trainerRides: [RideActivity] = []
+    ) -> Report {
+        let earliest = now.addingTimeInterval(-Double(PowerEstimate.days) * 86400)
+        var report = Report()
+        for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
+        where file.pathExtension.lowercased() == "fit" {
+            let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            let key = "recorder:\(file.lastPathComponent):\(size)"
+            if seen.contains(key) { continue }
+            do {
+                for ride in try GarminActivity.cyclingRides(
+                    in: Data(contentsOf: file), source: .recorder)
+                {
+                    if ride.start < earliest {
+                        report.old += 1
+                        continue
+                    }
+                    compare(ride, with: trainerRides)
+                    guard let efforts = ride.efforts else { continue }
+                    if efforts.timerSeconds < RideEfforts.shortestFreeVeloRide {
+                        report.short += 1
+                    } else if !rides.contains(where: { $0.start == efforts.start }) {
+                        rides.append(efforts)
+                        report.added += 1
+                    }
+                }
+                seen.insert(key)
+            } catch {
+                report.failed += 1
+            }
+        }
         return report
     }
 

@@ -106,6 +106,10 @@ struct PowerEstimateGroup: View {
             }
             .disabled(model.isImportingRides)
         }
+        Button("Import Power Recorder Rides…") {
+            FileActions.importRecorderRides(from: model)
+        }
+        .disabled(model.isImportingRides)
         Group {
             if model.isImportingRides {
                 Text("Importing rides…")

@@ -296,3 +296,73 @@ private func activity(sport: UInt8, metres: Int) -> Data {
         #expect(again == PowerHistory.Report(added: 0, short: 0, failed: 1))
     }
 }
+
+@Suite struct RecorderImportTests {
+    private func recording(
+        minutes: Int, meter: PowerMeter?, begin: Date, power: Int = 200
+    ) throws -> Data {
+        func moment(_ t: Double) -> RideRecorder.Moment {
+            RideRecorder.Moment(
+                time: begin.addingTimeInterval(t), timerSeconds: t, isRunning: true, step: 0,
+                power: power, cadence: 90, heartRate: nil, speed: 0, distance: 0)
+        }
+        var recorder = RideRecorder(name: "Power Ride", first: moment(0))
+        recorder.powerMeter = meter
+        for second in 1...(minutes * 60) { recorder.update(moment(Double(second))) }
+        return FITActivityEncoder.encode(try #require(recorder.activity))
+    }
+
+    @Test func importsLongRecordingsOnceWithTheirMeter() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let now = Date()
+        let favero = PowerMeter.onBike(manufacturer: 263, product: 0)
+        let long = folder.appending(path: "long.fit")
+        try recording(minutes: 30, meter: favero, begin: now.addingTimeInterval(-7200)).write(to: long)
+        let short = folder.appending(path: "short.fit")
+        try recording(minutes: 10, meter: favero, begin: now.addingTimeInterval(-3000)).write(to: short)
+        let old = folder.appending(path: "old.fit")
+        try recording(minutes: 30, meter: favero, begin: now.addingTimeInterval(-100 * 86400))
+            .write(to: old)
+        let junk = folder.appending(path: "junk.fit")
+        try Data("junk".utf8).write(to: junk)
+
+        var history = PowerHistory()
+        let files = [long, short, old, junk]
+        let first = history.importRecorderFiles(files, now: now)
+        #expect(first == PowerHistory.Report(added: 1, short: 1, old: 1, failed: 1))
+        #expect(history.rides.first?.meter == favero)
+        #expect(history.rides.first?.source == .recorder)
+        #expect(history.rides.first?.best[1200] == 200)
+        let again = history.importRecorderFiles(files, now: now)
+        #expect(again == PowerHistory.Report(added: 0, short: 0, old: 0, failed: 1))
+    }
+
+    @Test func comparesTheMeterWithTheTrainerRideOfTheSameTime() throws {
+        let now = Date()
+        let begin = now.addingTimeInterval(-7200)
+        let favero = PowerMeter.onBike(manufacturer: 263, product: 0)
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).fit")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try recording(minutes: 30, meter: favero, begin: begin, power: 186).write(to: file)
+
+        // The trainer read 200 W over the same half hour.
+        let samples = (0...1800).map {
+            RideSample(
+                time: Date(timeIntervalSince1970: begin.timeIntervalSince1970.rounded(.down)
+                    + Double($0)),
+                power: 200 + ($0 % 2 == 0 ? 10 : -10), cadence: 90, heartRate: nil, speed: 0,
+                distance: 0, lap: 0)
+        }
+        let trainer = RideActivity(
+            name: "t", isDemo: false, start: begin, end: begin.addingTimeInterval(1800),
+            timerSeconds: 1800, distance: 0, samples: samples, laps: [], events: [])
+        var history = PowerHistory()
+        _ = history.importRecorderFiles([file], now: now, trainerRides: [trainer])
+        let measured = MeterDifference.measured(history.comparisons, now: now)
+        #expect(measured.first?.meter == favero)
+        let percent = try #require(measured.first?.percent)
+        #expect(abs(percent - -7) < 0.5)
+    }
+}

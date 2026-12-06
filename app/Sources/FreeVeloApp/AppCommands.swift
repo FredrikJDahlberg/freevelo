@@ -106,6 +106,14 @@ private struct FileItems: View {
             if !model.garmin.drives.contains(where: { $0.device.activityFolder != nil }) {
                 Button("Import Rides from Edge") {}.disabled(true)
             }
+            Button("Import Power Recorder Rides…") {
+                context.perform {
+                    // The result shows with the estimate, in Settings.
+                    openSettings()
+                    FileActions.importRecorderRides(from: model)
+                }
+            }
+            .disabled(model.isImportingRides)
             Divider()
             rideFileItems
             Button("Show Ride Files in Finder") {

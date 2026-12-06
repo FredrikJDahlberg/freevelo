@@ -561,23 +561,53 @@ final class AppModel {
     /// Reads the rides new on a connected Garmin device into the power estimate.
     func importRides(from drive: GarminDrives.Drive) async {
         guard !isImportingRides, let path = drive.device.activityFolder else { return }
+        let folder = drive.id.appending(path: path)
+        await importPower(from: drive.name, shortLimit: "under 10 km") { history, date, trainer in
+            try history.importActivities(
+                from: folder, device: drive.name, now: date, trainerRides: trainer)
+        }
+    }
+
+    /// Reads rides recorded by the Power Recorder on a phone, in files or folders of them, into
+    /// the power estimate.
+    func importRecorderRides(_ urls: [URL]) async {
+        guard !isImportingRides else { return }
+        await importPower(from: "the Power Recorder", shortLimit: "under 20 minutes") {
+            history, date, trainer in
+            var files: [URL] = []
+            for url in urls {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let isFolder =
+                    (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+                files += isFolder
+                    ? (try FileManager.default.contentsOfDirectory(
+                        at: url, includingPropertiesForKeys: nil)) : [url]
+            }
+            return history.importRecorderFiles(files, now: date, trainerRides: trainer)
+        }
+    }
+
+    private func importPower(
+        from name: String, shortLimit: String,
+        read: @escaping @Sendable (inout PowerHistory, Date, [RideActivity]) throws
+            -> PowerHistory.Report
+    ) async {
         isImportingRides = true
         rideImportMessage = nil
         defer { isImportingRides = false }
-        let (store, saved, date, name) = (rideStore, rides, now(), drive.name)
-        let folder = drive.id.appending(path: path)
+        let (store, saved, date) = (rideStore, rides, now())
         let before = availableConversion
         do {
             let report = try await Task.detached {
                 var history = store.powerHistory()
-                let report = try history.importActivities(
-                    from: folder, device: name, now: date,
-                    trainerRides: store.recent(saved, now: date))
+                let report = try read(&history, date, store.recent(saved, now: date))
                 try store.save(history)
                 return report
             }.value
             var parts = [report.added == 1 ? "1 ride added" : "\(report.added) rides added"]
-            if report.short > 0 { parts.append("\(report.short) under 10 km left out") }
+            if report.short > 0 { parts.append("\(report.short) \(shortLimit) left out") }
+            if report.old > 0 { parts.append("\(report.old) older than 90 days left out") }
             if report.failed > 0 { parts.append("\(report.failed) could not be read") }
             rideImportMessage = parts.joined(separator: ", ") + "."
         } catch {
