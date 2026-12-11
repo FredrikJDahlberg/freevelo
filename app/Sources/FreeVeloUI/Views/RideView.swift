@@ -90,9 +90,18 @@ struct RideView: View {
         return nil
     }
 
-    /// The ramp test's result, whenever the rider is not busy riding.
+    /// The ramp or FTP test's result, whenever the rider is not busy riding.
     private var rampSummary: String? {
-        engine.state == .running ? nil : model.rampResult.map(describe)
+        engine.state == .running ? nil : testSummary
+    }
+
+    private var testSummary: String? {
+        model.rampResult.map(describe) ?? model.ftpTestResult.map(describe)
+    }
+
+    private func describe(_ result: FTPTestResult) -> String {
+        "FTP test: estimated FTP \(result.estimatedFTP) W, 95 % of an average of "
+            + "\(result.averagePower) W. You can set your FTP in Settings."
     }
 
     private func describe(_ result: RampTestResult) -> String {
@@ -102,7 +111,7 @@ struct RideView: View {
 
     private var endMessage: String {
         let saved = "A saved ride appears under Rides in the sidebar."
-        return model.rampResult.map { "\(describe($0))\n\n\(saved)" } ?? saved
+        return testSummary.map { "\($0)\n\n\(saved)" } ?? saved
     }
 
     private var powerPanel: some View {
@@ -329,7 +338,7 @@ struct RideView: View {
         WorkoutGraph(
             workout: engine.workout, profile: model.profile, intensity: engine.intensity,
             position: engine.state == .ready ? nil : engine.position,
-            trace: model.trace, showsFTP: true, ftpMeter: model.meterCorrections.reference,
+            trace: model.trace, rampResult: model.rampResult, showsFTP: true, ftpMeter: model.meterCorrections.reference,
             scrolls: engine.isActive)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .panel()

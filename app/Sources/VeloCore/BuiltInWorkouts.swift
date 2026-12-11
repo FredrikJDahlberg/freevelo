@@ -1,5 +1,5 @@
 public enum BuiltInWorkouts {
-    public static let all: [Workout] = [sweetSpot, vo2max, endurance, rampTest, freeRide]
+    public static let all: [Workout] = [sweetSpot, vo2max, endurance, rampTest, ftpTest, freeRide]
 
     /// Riding with no workout to follow: one step without a target, which lasts until the rider
     /// ends it. In ERG mode the app holds a power the rider chooses.
@@ -26,6 +26,22 @@ public enum BuiltInWorkouts {
                 name: "Cool down", duration: .time(300), power: .watts(100...100),
                 intensity: .cooldown)
         ])
+
+    /// A 20 minute test of FTP. The effort has no target, so that the trainer stays a flat road
+    /// and the rider paces it; `FTPTestResult` takes 95 % of its average.
+    public static let ftpTest = Workout(id: "builtin.ftptest", name: "FTP Test", steps: [
+        step("Warm up", 600, 55, .warmup),
+        step("Primer", 60, 90, .warmup),
+        step("Easy", 120, 50, .recovery),
+        step("Primer", 60, 90, .warmup),
+        step("Easy", 300, 50, .recovery),
+        WorkoutStep(
+            name: "FTP test", duration: .time(1200),
+            note: "Ride as hard as you can, evenly: pace it so you can still push at the end. "
+                + "Choose your own gear.",
+            intensity: .interval),
+        step("Cool down", 600, 45, .cooldown),
+    ])
 
     static let sweetSpot = Workout(
         id: "builtin.sweetspot", name: "Sweet Spot 3 × 10",

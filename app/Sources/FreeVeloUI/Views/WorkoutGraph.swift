@@ -10,6 +10,8 @@ struct WorkoutGraph: View {
     /// Position on the estimated timeline, or `nil` outside a ride.
     var position: TimeInterval?
     var trace: [AppModel.Sample] = []
+    /// The ramp test's result so far, which sets its FTP line once there is one.
+    var rampResult: RampTestResult?
     var showsFTP = false
     /// The meter whose watts FTP is in, named beside it.
     var ftpMeter: PowerMeter = .trainer
@@ -58,14 +60,20 @@ struct WorkoutGraph: View {
         Canvas { context, size in
             drawFTPLabel(
                 &context, width: size.width,
-                y: size.height * (1 - Double(profile.ftp) / top))
+                y: size.height * (1 - Double(ftp) / top))
         }
         .allowsHitTesting(false)
     }
 
+    /// The ramp and FTP tests are about this line, so they show it larger.
+    private var isFTPTest: Bool {
+        workout.id == BuiltInWorkouts.rampTest.id || FTPTestResult.effort(in: workout) != nil
+    }
+
     private func drawFTPLabel(_ context: inout GraphicsContext, width: Double, y: Double) {
         context.draw(
-            Text("FTP \(profile.ftp) W · \(ftpMeter.name)").font(.caption).foregroundStyle(.white.opacity(0.6)),
+            Text("FTP \(ftp) W · \(ftpMeter.name)").font(isFTPTest ? .title3 : .caption)
+                .foregroundStyle(.white.opacity(isFTPTest ? 0.85 : 0.6)),
             at: CGPoint(x: width - 4, y: y - 4), anchor: .bottomTrailing)
     }
 
@@ -78,6 +86,23 @@ struct WorkoutGraph: View {
                 return (range.lowerBound + range.upperBound) / 2 * scale
             }
         }
+    }
+
+    private static let rampTestStart = 75
+
+    /// The FTP the line shows: the rider's, or in the ramp test the estimate so far, as in the
+    /// final result, from the first minute of riding, and 75 W before that.
+    private var ftp: Int {
+        if FTPTestResult.effort(in: workout) != nil {
+            // Calculated from the start of the effort; the set FTP before that.
+            let estimate = FTPTestResult.estimate(
+                in: workout, samples: trace.map { ($0.position, $0.watts) })
+            return estimate?.estimatedFTP ?? profile.ftp
+        }
+        guard workout.id == BuiltInWorkouts.rampTest.id else { return profile.ftp }
+        // From the first minute of riding; the result itself waits for the ramps.
+        let estimate = rampResult ?? RampTestResult(watts: trace.map(\.watts))
+        return estimate?.estimatedFTP ?? Self.rampTestStart
     }
 
     /// The power at the top of the graph.
@@ -120,13 +145,13 @@ struct WorkoutGraph: View {
 
             if showsFTP {
                 var line = Path()
-                line.move(to: CGPoint(x: 0, y: y(Double(profile.ftp))))
-                line.addLine(to: CGPoint(x: size.width, y: y(Double(profile.ftp))))
+                line.move(to: CGPoint(x: 0, y: y(Double(ftp))))
+                line.addLine(to: CGPoint(x: size.width, y: y(Double(ftp))))
                 context.stroke(
                     line, with: .color(.white.opacity(0.35)),
                     style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
                 if labelsFTP {
-                    drawFTPLabel(&context, width: size.width, y: y(Double(profile.ftp)))
+                    drawFTPLabel(&context, width: size.width, y: y(Double(ftp)))
                 }
             }
 
@@ -169,7 +194,7 @@ struct WorkoutGraph: View {
         } else {
             parts.append("no power targets")
         }
-        if showsFTP { parts.append("FTP \(profile.ftp) \(ftpMeter.name) watts") }
+        if showsFTP { parts.append("FTP \(ftp) \(ftpMeter.name) watts") }
         if let position { parts.append("\(Spoken.time(position)) in") }
         return parts.joined(separator: ", ")
     }

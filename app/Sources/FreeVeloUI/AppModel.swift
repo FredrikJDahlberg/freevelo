@@ -48,6 +48,7 @@ final class AppModel {
     private(set) var averagePower = 0
     /// What the latest ramp test says. It stays after the ride is ended, until another begins.
     private(set) var rampResult: RampTestResult?
+    private(set) var ftpTestResult: FTPTestResult?
     /// Metres ridden in this workout, excluding anything coasted while paused.
     private(set) var distance = 0.0
 
@@ -306,15 +307,19 @@ final class AppModel {
                 lastSampleAt = engine.totalElapsed
                 trace.append(Sample(position: engine.position, watts: power))
                 updateRampResult()
+                updateFTPTestResult()
             }
         }
         if let cue = cues.update(engine, speed: ride.speed), countdownSounds { playCue(cue) }
         updateActivity()
         record()
         logRide()
-        ergTarget = ergEntry.watts(
-            target: engine.state == .running ? targetWatts : nil, cadence: cadence, power: power,
-            seconds: dt)
+        let target = engine.state == .running ? targetWatts : nil
+        // The ramp test holds its target at any cadence, a low one included, so that the
+        // rider's cadence does not change what is asked of them.
+        ergTarget = engine.workout.id == BuiltInWorkouts.rampTest.id
+            ? target
+            : ergEntry.watts(target: target, cadence: cadence, power: power, seconds: dt)
         trainer.apply(trainerMode)
     }
 
@@ -403,6 +408,7 @@ final class AppModel {
         engine = WorkoutEngine(workout: workout)
         clearRecording()
         rampResult = nil
+        ftpTestResult = nil
     }
 
     func startOrPause() {
@@ -416,6 +422,7 @@ final class AppModel {
             closeFinishedRecording()
             clearRecording()
             rampResult = nil
+            ftpTestResult = nil
             // Measurements age out of the period, so they are read again for each ride.
             differences = MeterDifference.measured(
                 rideStore.powerHistory().comparisons, now: now())
@@ -828,6 +835,11 @@ final class AppModel {
         } catch {
             fileProblem = error.localizedDescription
         }
+    }
+
+    private func updateFTPTestResult() {
+        ftpTestResult = FTPTestResult.estimate(
+            in: engine.workout, samples: trace.map { ($0.position, $0.watts) }) ?? ftpTestResult
     }
 
     private func updateRampResult() {

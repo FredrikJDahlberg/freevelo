@@ -3,6 +3,10 @@ import Testing
 @testable import VeloCore
 
 @Suite struct RampTestTests {
+    @Test func ftpAtARampIsThreeQuartersOfIt() {
+        #expect(RampTestResult.ftp(atRamp: 260) == 195)
+    }
+
     @Test func takesThreeQuartersOfTheBestMinute() {
         // Rising minutes, then the rider stops.
         let watts = [200, 220, 240].flatMap { Array(repeating: $0, count: 60) }
@@ -83,5 +87,26 @@ private func sample(_ name: String) throws -> Workout {
         #expect(steps.allSatisfy { ($0.note?.utf8.count ?? 0) <= FITWorkoutEncoder.maximumNoteBytes })
         // Steps that need the rider to act wait for Next.
         #expect(steps.filter { $0.duration == .open }.count == 6)
+    }
+}
+
+@Suite struct FTPTestTests {
+    @Test func takes95PercentOfTheEffortsAverage() {
+        #expect(FTPTestResult(watts: Array(repeating: 260, count: 1200))?.estimatedFTP == 247)
+        #expect(FTPTestResult(watts: Array(repeating: 260, count: 59)) == nil)
+    }
+
+    @Test func countsOnlyTheEffort() throws {
+        let workout = BuiltInWorkouts.ftpTest
+        let effort = try #require(FTPTestResult.effort(in: workout))
+        #expect(effort.end - effort.start == 1200)
+        #expect(workout.steps[effort.index].power == nil)
+        // The warm up at 150 W does not count, nor does the cool down at 100 W.
+        var samples = stride(from: 1.0, through: effort.start, by: 1).map { (position: $0, watts: 150) }
+        #expect(FTPTestResult.estimate(in: workout, samples: samples) == nil)
+        samples += stride(from: effort.start + 1, through: effort.end, by: 1).map { (position: $0, watts: 200) }
+        samples += (1...300).map { (position: effort.end + Double($0), watts: 100) }
+        #expect(FTPTestResult.estimate(in: workout, samples: samples)?.estimatedFTP == 190)
+        #expect(FTPTestResult.estimate(in: BuiltInWorkouts.rampTest, samples: samples) == nil)
     }
 }

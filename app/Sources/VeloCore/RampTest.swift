@@ -24,4 +24,7 @@ public struct RampTestResult: Equatable, Sendable {
         }
         bestMinute = Int((Double(best) / Double(window)).rounded())
     }
+
+    /// The FTP this test would give if the rider's best minute were at `watts`.
+    public static func ftp(atRamp watts: Double) -> Int { Int((watts * share).rounded()) }
 }
