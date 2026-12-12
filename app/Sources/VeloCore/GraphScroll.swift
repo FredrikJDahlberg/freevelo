@@ -28,6 +28,18 @@ public struct GraphScroll: Equatable, Sendable {
             ? viewWidth : viewWidth * min(stretch, Self.maximumStretch)
     }
 
+    public init(viewWidth: Double, contentWidth: Double) {
+        self.viewWidth = viewWidth
+        self.contentWidth = max(contentWidth, viewWidth)
+    }
+
+    /// The same scale, for a workout that has run on to `seconds` from `estimate`: the graph
+    /// grows to the right instead of being squeezed, and so scrolls.
+    public func extended(estimate: TimeInterval, to seconds: TimeInterval) -> GraphScroll {
+        guard seconds > estimate, estimate > 0 else { return self }
+        return GraphScroll(viewWidth: viewWidth, contentWidth: contentWidth * seconds / estimate)
+    }
+
     public var scrolls: Bool { contentWidth > viewWidth }
 
     /// How far to move the graph to the left for a cursor at `x`. It changes every half width,

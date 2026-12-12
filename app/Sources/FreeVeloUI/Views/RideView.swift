@@ -339,7 +339,7 @@ struct RideView: View {
             workout: engine.workout, profile: model.profile, intensity: engine.intensity,
             position: engine.state == .ready ? nil : engine.position,
             trace: model.trace, rampResult: model.rampResult, showsFTP: true, ftpMeter: model.meterCorrections.reference,
-            scrolls: engine.isActive)
+            scrolls: engine.isActive, stepLengths: engine.stepLengths)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .panel()
     }

@@ -17,6 +17,8 @@ struct WorkoutGraph: View {
     var ftpMeter: PowerMeter = .trainer
     /// Draws a workout with many short steps wider than the view, and moves along with `position`.
     var scrolls = false
+    /// Each step's length when lap-button steps have run past their estimates.
+    var stepLengths: [TimeInterval]?
 
     var body: some View {
         Group {
@@ -35,8 +37,10 @@ struct WorkoutGraph: View {
 
     @ViewBuilder
     private func scrollingGraph(_ size: CGSize) -> some View {
+        // Past its estimate (an open last step) the scale stays and the graph grows.
         let layout = GraphScroll(
             stepSeconds: workout.steps.map(\.estimatedSeconds), viewWidth: size.width)
+            .extended(estimate: workout.estimatedSeconds, to: length)
         if layout.scrolls {
             let cursor = (position ?? 0) / max(length, 1) * layout.contentWidth
             let offset = layout.offset(cursor: cursor)
@@ -125,9 +129,7 @@ struct WorkoutGraph: View {
 
             var start: TimeInterval = 0
             for (index, (step, target)) in zip(workout.steps, targets).enumerated() {
-                // A lap-button step at the end fills the graph when it runs past its estimate.
-                let overruns = step.duration == .open && index == workout.steps.count - 1
-                let end = overruns ? total : start + step.estimatedSeconds
+                let end = start + (stepLengths?[index] ?? step.estimatedSeconds)
                 // Steps without a power target are drawn as low grey blocks.
                 let watts = target ?? Double(profile.ftp) * 0.4
                 let colour = target.map { ZoneStyle.colour(watts: $0, profile: profile) } ?? .gray
@@ -158,8 +160,9 @@ struct WorkoutGraph: View {
             if trace.count > 1 {
                 var path = Path()
                 var previous = -TimeInterval.infinity
-                for sample in trace {
-                    let point = CGPoint(x: x(sample.position), y: y(Double(sample.watts)))
+                for (position, watts) in Self.smoothed(trace) {
+                    let sample = (position: position, watts: watts)
+                    let point = CGPoint(x: x(sample.position), y: y(sample.watts))
                     // A skipped part of the workout leaves a gap in the line.
                     if sample.position - previous > 5 {
                         path.move(to: point)
@@ -178,8 +181,33 @@ struct WorkoutGraph: View {
         }
     }
 
+    /// The power drawn is the average of the last 3 s, so the line shows the level held and not
+    /// each reading. Only the drawing is smoothed; the ride keeps what was measured.
+    static let smoothingSeconds: TimeInterval = 3
+
+    static func smoothed(_ trace: [AppModel.Sample]) -> [(TimeInterval, Double)] {
+        var result: [(TimeInterval, Double)] = []
+        result.reserveCapacity(trace.count)
+        var first = 0
+        var sum = 0.0
+        for (index, sample) in trace.enumerated() {
+            sum += Double(sample.watts)
+            // A jump in position (a skipped part) starts the average afresh.
+            if index > 0, sample.position - trace[index - 1].position > 5 {
+                first = index
+                sum = Double(sample.watts)
+            }
+            while trace[first].position <= sample.position - smoothingSeconds {
+                sum -= Double(trace[first].watts)
+                first += 1
+            }
+            result.append((sample.position, sum / Double(index - first + 1)))
+        }
+        return result
+    }
+
     /// The time the graph spans: the workout's estimate, or the ride once it has gone past it.
-    private var length: TimeInterval { max(workout.estimatedSeconds, position ?? 0) }
+    private var length: TimeInterval { max(stepLengths?.reduce(0, +) ?? workout.estimatedSeconds, position ?? 0) }
 
     /// The graph in words: its length, its range of targets and how far the ride has come.
     private var summary: String {
