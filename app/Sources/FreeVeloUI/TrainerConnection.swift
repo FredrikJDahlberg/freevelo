@@ -23,6 +23,8 @@ final class TrainerConnection: NSObject, DeviceConnection {
     private static let deviceInformation = CBUUID(string: "180A")
     /// Readings older than this count as zero.
     private static let staleAfter: TimeInterval = 3
+    /// A trainer that has sent nothing for longer than this is not responding.
+    private static let respondingWithin: TimeInterval = 1.5
     /// How long a trainer being released is given to answer a command.
     private static let releaseReplyTimeout: TimeInterval = 1
     /// How long a released trainer stays connected after its reply, before disconnecting.
@@ -45,6 +47,9 @@ final class TrainerConnection: NSObject, DeviceConnection {
     @ObservationIgnored private var awaited: AwaitedDevice?
     /// The remembered device, searched for because Bluetooth no longer knows it.
     @ObservationIgnored private var sought: AwaitedDevice?
+    /// The trainer that dropped and is waited for with a scan as well as a pending connection:
+    /// a pending connection alone can take tens of seconds to notice it advertising again.
+    @ObservationIgnored private var rescanning: UUID?
     /// Set when a failed setup is broken off, so that the disconnection does not reconnect at
     /// once: `retry` does, after a moment.
     @ObservationIgnored private var isRestarting = false
@@ -79,6 +84,13 @@ final class TrainerConnection: NSObject, DeviceConnection {
             return reading.value
         }
         return (fresh(power) ?? 0, Int((fresh(cadence) ?? 0).rounded()), fresh(heartRate))
+    }
+
+    /// False while the trainer has sent no power or cadence for a moment, so that its zero
+    /// readings then are not taken for the rider stopping.
+    var isResponding: Bool {
+        guard let latest = [power?.at, cadence?.at].compactMap({ $0 }).max() else { return false }
+        return now - latest < Self.respondingWithin
     }
 
     var isRemembered: Bool { memory.saved != nil }
@@ -123,7 +135,7 @@ final class TrainerConnection: NSObject, DeviceConnection {
     func stopScan() {
         wantsScan = false
         // A search for the remembered trainer goes on.
-        if sought == nil { central?.stopScan() }
+        if sought == nil, rescanning == nil { central?.stopScan() }
         if state == .scanning { state = .idle }
     }
 
@@ -159,6 +171,7 @@ final class TrainerConnection: NSObject, DeviceConnection {
     func disconnect() {
         awaited = nil
         stopSeeking()
+        stopRescanning()
         guard let peripheral else {
             if case .connecting = state { state = .idle }
             message = nil
@@ -286,7 +299,13 @@ final class TrainerConnection: NSObject, DeviceConnection {
     private func stopSeeking() {
         guard sought != nil else { return }
         sought = nil
-        if !wantsScan, central?.state == .poweredOn { central?.stopScan() }
+        if !wantsScan, rescanning == nil, central?.state == .poweredOn { central?.stopScan() }
+    }
+
+    private func stopRescanning() {
+        guard rescanning != nil else { return }
+        rescanning = nil
+        if !wantsScan, sought == nil, central?.state == .poweredOn { central?.stopScan() }
     }
 
     /// Bluetooth has gone, and every device object with it. A device in use is waited for;
@@ -385,6 +404,7 @@ final class TrainerConnection: NSObject, DeviceConnection {
         if let peripheral, releases[peripheral.identifier] == nil { peripheral.delegate = nil }
         peripheral = nil
         isRestarting = false
+        stopRescanning()
     }
 
     private func fail(_ text: String) {
@@ -419,6 +439,11 @@ extension TrainerConnection: @preconcurrency CBCentralManagerDelegate {
             start(peripheral)
             return
         }
+        if peripheral.identifier == rescanning {
+            log.write("Seen advertising again, signal \(RSSI) dBm. Connecting")
+            central.connect(peripheral)
+            return
+        }
         if !found.contains(where: { $0.id == peripheral.identifier }) {
             log.write("Found \(describe(peripheral)), signal \(RSSI) dBm")
             found.append(FoundDevice(peripheral: peripheral))
@@ -428,6 +453,7 @@ extension TrainerConnection: @preconcurrency CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard peripheral === self.peripheral, releases[peripheral.identifier] == nil
         else { return }
+        stopRescanning()
         log.write("Connected, looking for services")
         // All services, so that the log shows what the trainer offers. Only the fitness machine,
         // cycling power and device information services are used.
@@ -472,8 +498,12 @@ extension TrainerConnection: @preconcurrency CBCentralManagerDelegate {
         let name = peripheral.name ?? "Trainer"
         state = .connecting(name)
         message = "\(name) disconnected. Reconnecting…"
-        // This request stays pending until the trainer is back or the user cancels.
+        // This request stays pending until the trainer is back or the user cancels. A scan
+        // goes with it, which finds the trainer sooner than the pending request does.
+        log.write("Reconnecting: connection requested, scanning for \(name)")
+        rescanning = peripheral.identifier
         central.connect(peripheral)
+        central.scanForPeripherals(withServices: [Self.fitnessMachine])
     }
 }
 
