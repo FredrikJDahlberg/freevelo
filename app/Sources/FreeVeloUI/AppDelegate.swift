@@ -15,7 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     var model: AppModel?
     /// The longest the app waits for the trainer to be released before it exits.
-    private static let releaseLimit: TimeInterval = 7
+    private static let releaseLimit: TimeInterval = 9
 
     var askAboutRide: () -> Choice = {
         let alert = NSAlert()

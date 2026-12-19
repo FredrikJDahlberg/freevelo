@@ -146,6 +146,10 @@ What the Connection Check showed:
 
 The heart rate strap has been tested: choosing it, reconnecting automatically, including after Bluetooth is turned off and on, and forgetting it.
 
+### Faster setup after connecting
+
+From the link coming up to the request for control took 10.4–13.4 s at the five connections logged on 2026-12-13 and 14, most of it spent on requests for the log. Since 2026-12-19 those wait until the trainer has accepted its first mode. Not yet tried with the trainer. In `trainer.log`, compare the times of `Connected, looking for services` and `Send request control`, and check that the services, device information, features and `Notifications from 2A63 on` still follow, with no `No reply yet to` among them.
+
 ### Trainer Diagnostics with a trainer
 
 On 2026-12-19 the app connected to the Flux 2 and ran every check but **ERG Response**. All passed, apart from a warning about a weak signal (-79 dBm on average) in the second of two runs. Control came back at once in three rounds of **Reconnection**, released from a flat road with the 3 s wait, and **Disconnect** released the trainer.

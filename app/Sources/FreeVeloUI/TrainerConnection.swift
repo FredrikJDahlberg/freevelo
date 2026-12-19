@@ -25,8 +25,9 @@ final class TrainerConnection: NSObject, DeviceConnection {
     private static let staleAfter: TimeInterval = 3
     /// A trainer that has sent nothing for longer than this is not responding.
     private static let respondingWithin: TimeInterval = 1.5
-    /// How long a trainer being released is given to answer a command.
-    private static let releaseReplyTimeout: TimeInterval = 1
+    /// How long a trainer being released is given to answer a command, which may have to wait
+    /// behind a step of `later`. The pause should not begin before the answer.
+    private static let releaseReplyTimeout: TimeInterval = 2
     /// How long a released trainer stays connected after its reply, before disconnecting.
     private static let releasePause = Duration.seconds(3)
     /// How many times in a row setting up a remembered trainer may fail before it is given up.
@@ -62,6 +63,14 @@ final class TrainerConnection: NSObject, DeviceConnection {
     @ObservationIgnored private let log: TrainerLog
     @ObservationIgnored private var bikeDataSampler = PacketSampler()
     @ObservationIgnored private var cyclingPowerSampler = PacketSampler()
+    /// What can wait until the trainer is under control: the sooner it is, the sooner a ride
+    /// goes on after a lost connection.
+    private enum LaterStep: Equatable {
+        case explore(CBService)
+        case read(CBCharacteristic)
+        case listen(CBCharacteristic)
+    }
+    @ObservationIgnored private var later = DeferredWork<LaterStep>()
     /// When the signal strength was last asked for.
     @ObservationIgnored private var signalReadAt: TimeInterval?
     /// The operation sent last, until its reply comes.
@@ -247,9 +256,21 @@ final class TrainerConnection: NSObject, DeviceConnection {
         controller.desired = mode
         guard isConnected, let peripheral, let control else { return }
         readSignal(of: peripheral)
-        guard let command = controller.nextCommand(now: now) else { return }
-        logCommand(command)
-        peripheral.writeValue(command, for: control, type: .withResponse)
+        if let command = controller.nextCommand(now: now) {
+            logCommand(command)
+            peripheral.writeValue(command, for: control, type: .withResponse)
+        } else if !controller.isAwaitingReply(now: now) {
+            doLaterStep(on: peripheral)
+        }
+    }
+
+    private func doLaterStep(on trainer: CBPeripheral) {
+        switch later.next(isControlled: controller.applied != nil, now: now) {
+        case .explore(let service): trainer.discoverCharacteristics(nil, for: service)
+        case .read(let characteristic): trainer.readValue(for: characteristic)
+        case .listen(let characteristic): trainer.setNotifyValue(true, for: characteristic)
+        case nil: break
+        }
     }
 
     /// Asks for the signal strength every so often, so that the log shows what it was before a
@@ -392,6 +413,7 @@ final class TrainerConnection: NSObject, DeviceConnection {
         cadence = nil
         heartRate = nil
         controller.reset()
+        later = DeferredWork()
         awaitingReply = nil
         signalReadAt = nil
         bikeDataSampler = PacketSampler()
@@ -456,7 +478,8 @@ extension TrainerConnection: @preconcurrency CBCentralManagerDelegate {
         stopRescanning()
         log.write("Connected, looking for services")
         // All services, so that the log shows what the trainer offers. Only the fitness machine,
-        // cycling power and device information services are used.
+        // cycling power and device information services are used. Naming them all takes a Flux 2
+        // about a second; it is their characteristics that take long.
         peripheral.discoverServices(nil)
     }
 
@@ -517,12 +540,19 @@ extension TrainerConnection: @preconcurrency CBPeripheralDelegate {
             setupFailed("Could not read the trainer's services", error: error, on: peripheral)
             return
         }
-        guard services.contains(where: { $0.uuid == Self.fitnessMachine }) else {
+        guard let machine = services.first(where: { $0.uuid == Self.fitnessMachine }) else {
             fail("The device has no fitness machine service.")
             return
         }
-        for service in services {
-            peripheral.discoverCharacteristics(nil, for: service)
+        // A trainer takes seconds to go through them all, so only the one needed for control is
+        // asked about now. Power comes from the next on some trainers, and the rest is for the log.
+        peripheral.discoverCharacteristics(nil, for: machine)
+        for service in services where service.uuid == Self.cyclingPower {
+            later.add(.explore(service))
+        }
+        for service in services
+        where service.uuid != Self.cyclingPower && service.uuid != Self.fitnessMachine {
+            later.add(.explore(service))
         }
     }
 
@@ -531,22 +561,23 @@ extension TrainerConnection: @preconcurrency CBPeripheralDelegate {
         error: Error?
     ) {
         guard peripheral === self.peripheral else { return }
+        later.finished(.explore(service))
         let characteristics = service.characteristics ?? []
         log.write("Service \(service.uuid.uuidString) has "
             + characteristics.map { "\($0.uuid.uuidString) (\($0.properties.names))" }
                 .joined(separator: ", ") + describe(error))
         if service.uuid == Self.deviceInformation {
             for characteristic in characteristics where characteristic.properties.contains(.read) {
-                peripheral.readValue(for: characteristic)
+                later.add(.read(characteristic))
             }
         }
         for characteristic in characteristics {
             switch characteristic.uuid {
             case Self.machineFeature, Self.powerRange:
-                peripheral.readValue(for: characteristic)
-            case Self.machineStatus:
-                peripheral.setNotifyValue(true, for: characteristic)
-            case Self.indoorBikeData, Self.cyclingPowerMeasurement:
+                later.add(.read(characteristic))
+            case Self.cyclingPowerMeasurement:
+                later.addFirst(.listen(characteristic))
+            case Self.machineStatus, Self.indoorBikeData:
                 peripheral.setNotifyValue(true, for: characteristic)
             case Self.controlPoint:
                 control = characteristic
@@ -568,6 +599,7 @@ extension TrainerConnection: @preconcurrency CBPeripheralDelegate {
         error: Error?
     ) {
         guard peripheral === self.peripheral else { return }
+        later.finished(.listen(characteristic))
         log.write("Notifications from \(characteristic.uuid.uuidString) "
             + (characteristic.isNotifying ? "on" : "off") + describe(error))
         guard characteristic.uuid == Self.controlPoint else { return }
@@ -580,6 +612,7 @@ extension TrainerConnection: @preconcurrency CBPeripheralDelegate {
         message = nil
         let name = peripheral.name ?? "Trainer"
         memory.save(id: peripheral.identifier, name: name)
+        later.connected(now: now)
         state = .connected(name)
     }
 
@@ -597,6 +630,7 @@ extension TrainerConnection: @preconcurrency CBPeripheralDelegate {
             return
         }
         guard peripheral === self.peripheral else { return }
+        later.finished(.read(characteristic))
         guard error == nil, let data = characteristic.value else {
             log.write("No value from \(characteristic.uuid.uuidString)\(describe(error))")
             return
