@@ -18,6 +18,10 @@ let package = Package(
         .target(name: "FreeVeloUI", dependencies: ["VeloCore"]),
         // The Mac app: only starts `FreeVeloMacApp`.
         .executableTarget(name: "FreeVeloApp", dependencies: ["FreeVeloUI"]),
+        // Trainer Diagnostics: its logic, without Bluetooth or views, and the Mac app.
+        .target(name: "DiagnosticsCore", dependencies: ["VeloCore"]),
+        .executableTarget(name: "TrainerDiagnostics", dependencies: ["DiagnosticsCore", "VeloCore"]),
         .testTarget(name: "VeloCoreTests", dependencies: ["VeloCore"]),
+        .testTarget(name: "DiagnosticsCoreTests", dependencies: ["DiagnosticsCore", "VeloCore"]),
     ]
 )

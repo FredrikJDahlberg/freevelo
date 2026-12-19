@@ -4,10 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-FreeVelo has two independent programs for a smart trainer (Tacx Flux 2):
+FreeVelo has two independent programs for a smart trainer (Tacx Flux 2), and a tool to examine one:
 
 - `site/`: a browser prototype of a 3D virtual ride up the Stelvio from Bormio over Web Bluetooth. Plain HTML, CSS and JavaScript with no package manager, build step or linter; `tests/web/` tests its logic with Bun.
-- `app/`: a Swift Mac app for structured workouts (see [Workout app](#workout-app)).
+- `app/`: a Swift Mac app for structured workouts (see [Workout app](#workout-app)), and the separate [Trainer Diagnostics](#trainer-diagnostics).
 
 ## Commits
 
@@ -51,6 +51,16 @@ swift test --filter FITWorkoutDecoderTests   # one suite
 - `AppDelegate` asks about a ride in progress on quitting, offers to retry a ride that cannot be saved, and releases the trainer; the window's close button is disabled during a ride and while a ride is unsaved.
 - Device warnings come from `DeviceConnection.message`. `TrainerController.problem` holds command failures until the trainer next accepts a command. The controller also follows the trainer's status: after a reset, lost control or a stop it requests control, starts and sends the mode again. Control lost to another app (status `0xFF`) and a refused or failed request are asked for again after 5 s, so as not to fight the other app (a Flux 2 has failed it with ATT error `0x80` for minutes on end after a **Disconnect**); and a reply that may answer a command given up on after 3 s is not trusted: that command is sent again.
 - Tests and scratch harnesses that create an `AppModel` must pass temporary `WorkoutLibrary` and `RideStore` folders and a temporary `TrainerLog`.
+
+## Trainer Diagnostics
+
+A second Mac app in the same package, for finding out what a trainer does. Build it with `app/build-diagnostics.sh`, which makes `build/Trainer Diagnostics.app`; open it with `--args --simulated` to start on the simulated trainer.
+
+- `Sources/DiagnosticsCore` is platform-independent and tested (`Tests/DiagnosticsCoreTests`). `DiagnosticSession` holds the connection and the traffic, `CheckRunner` runs the checks, `DiagnosticReport` writes the report. `Sources/TrainerDiagnostics` is the SwiftUI app and the CoreBluetooth link (`BluetoothCenter`, `BluetoothTrainer`).
+- It does not use `TrainerController` or `TrainerConnection`: they retry, take control back and reconnect, which would hide the trainer's behavior. Do not add recovery to `DiagnosticSession` or a transport. `FTMSText`, `TrainerMode.command` and `TrainerLog` from `VeloCore` are shared.
+- One command is in flight at a time, and `send` waits for its reply even if its task is cancelled. `CheckRunner` sets a flat road after every check that may have left a load (`mayHoldLoad`), however it ended. `disconnect` releases as FreeVelo does (flat road, 3 s), unless nothing was sent; quitting waits for it.
+- `SimulatedTrainer` is a `TrainerTransport` like `BluetoothTrainer`. With its `virtual` clock, time passes only in `sleep`, so tests of minutes-long checks take no time; `Faults` makes it misbehave. Give a new check a test against a fault it should find.
+- A maker's own services are listed but never read or written.
 
 ## FreeVelo for iPad
 

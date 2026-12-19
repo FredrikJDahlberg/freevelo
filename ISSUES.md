@@ -146,6 +146,14 @@ What the Connection Check showed:
 
 The heart rate strap has been tested: choosing it, reconnecting automatically, including after Bluetooth is turned off and on, and forgetting it.
 
+### Trainer Diagnostics with a trainer
+
+On 2026-12-19 the app connected to the Flux 2 and ran every check but **ERG Response**. All passed, apart from a warning about a weak signal (-79 dBm on average) in the second of two runs. Control came back at once in three rounds of **Reconnection**, released from a flat road with the 3 s wait, and **Disconnect** released the trainer.
+
+Still to check: **ERG Response**, and that quitting during an ERG target releases the trainer. The limits (such as a 1.5 s gap in the data, -80 dBm or 10 s to settle) are judgments; the Flux 2 sends data about once a second, so one lost packet gives a warning. **Resistance Level** sends one byte, up to 25, while the trainer gives its range as up to 100.
+
+**Reconnection** can answer two open questions above: whether a release from **ERG at 100 W** is safe, and whether less than 3 s is enough. The second may mean unplugging the trainer's power.
+
 ### With the web page and a trainer
 
 The Stelvio ride was tried in headless Chrome with a stand-in for Web Bluetooth, not with a
