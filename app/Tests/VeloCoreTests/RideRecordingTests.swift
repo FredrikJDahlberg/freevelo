@@ -212,3 +212,32 @@ private func recordedRide() -> RideRecorder {
         #expect(PowerMeter.bluetooth(manufacturerName: "Nobody") == nil)
     }
 }
+
+@Suite struct RideBalanceTests {
+    @Test func balanceSurvivesTheFile() throws {
+        var recorder = RideRecorder(
+            name: "Balance",
+            first: RideRecorder.Moment(
+                time: begin, timerSeconds: 0, isRunning: true, step: 0, power: 200, cadence: 90,
+                heartRate: nil, speed: 0, distance: 0, rightBalance: 44.2))
+        for second in 1...5 {
+            recorder.update(RideRecorder.Moment(
+                time: begin.addingTimeInterval(Double(second)), timerSeconds: Double(second),
+                isRunning: true, step: 0, power: 200, cadence: 90, heartRate: nil, speed: 0,
+                distance: 0, rightBalance: second == 3 ? nil : 44.2))
+        }
+        let ride = try #require(recorder.activity)
+        let data = FITActivityEncoder.encode(ride)
+        let messages = try FITWorkoutDecoder.readMessages([UInt8](data))
+        let records = messages.filter { $0.number == 20 }
+        #expect(records.first?.uint(30).map(Int.init) == 0x80 | 44)  // right pedal, 44 %
+        #expect(records[3].uint(30).map(Int.init) == nil)  // no reading, no field
+
+        let back = try FITActivityDecoder.decode(data, name: "Balance", isDemo: false)
+        #expect(back.samples.map(\.rightBalance) == [44, 44, 44, nil, 44, 44])
+    }
+
+    @Test func aValueWithoutTheRightFlagIsTheLeftPedals() {
+        #expect(FITActivityEncoder.balanceByte(56) == 0x80 | 56)
+    }
+}

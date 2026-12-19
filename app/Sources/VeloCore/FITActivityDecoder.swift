@@ -33,7 +33,7 @@ public enum FITActivityDecoder {
                     time: time, power: integer(message, 7) ?? 0,
                     cadence: integer(message, 4) ?? 0, heartRate: integer(message, 3),
                     speed: scaled(message, 6, by: 1000), distance: scaled(message, 5, by: 100),
-                    lap: laps.count))
+                    lap: laps.count, rightBalance: balance(message)))
             case Message.lap:
                 guard let lapStart = date(message, 2), let lapEnd = date(message, 253)
                 else { continue }
@@ -62,6 +62,13 @@ public enum FITActivityDecoder {
             name: name, isDemo: isDemo, start: start, end: end,
             timerSeconds: scaled(session, 8, by: 1000), distance: scaled(session, 9, by: 100),
             samples: samples, laps: laps, events: events, powerMeter: meter)
+    }
+
+    /// The right pedal's share in percent. Without the top bit the value is the left pedal's.
+    private static func balance(_ message: FITWorkoutDecoder.Record) -> Double? {
+        guard let value = message.uint(30), value != 0xFF else { return nil }
+        let percent = Double(value & 0x7F)
+        return value & 0x80 != 0 ? percent : 100 - percent
     }
 
     private static func integer(_ message: FITWorkoutDecoder.Record, _ field: Int) -> Int? {

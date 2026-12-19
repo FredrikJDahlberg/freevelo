@@ -95,6 +95,7 @@ public enum FITActivityEncoder {
                 .uint16(7, sample.power),
                 .uint8(4, sample.cadence),
                 .uint8(3, sample.heartRate),
+                .uint8(30, sample.rightBalance.map(balanceByte)),
             ])
         }
         writeEvents(through: ride.end, includingStops: true)
@@ -161,6 +162,12 @@ public enum FITActivityEncoder {
             .uint16(34, totals.normalizedPower),
             .uint32(48, totals.work),
         ])
+    }
+
+    /// Left/right balance as FIT stores it: the right pedal's share in percent, with the top bit
+    /// set to say that it is the right one.
+    static func balanceByte(_ right: Double) -> Int {
+        0x80 | min(max(Int(right.rounded()), 0), 100)
     }
 
     private static func milliseconds(_ seconds: TimeInterval) -> Int {

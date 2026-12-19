@@ -114,7 +114,8 @@ final class RecorderModel {
 
         let moment = RideRecorder.Moment(
             time: now, timerSeconds: timerSeconds, isRunning: true, step: 0, power: power,
-            cadence: cadence, heartRate: nil, speed: 0, distance: 0)
+            cadence: cadence, heartRate: nil, speed: 0, distance: 0,
+            rightBalance: reading?.rightBalance)
         if recorder == nil {
             // The saved ride's file goes on being written, so there is still only one.
             recorder = interrupted.flatMap { RideRecorder(resuming: $0, first: moment) }

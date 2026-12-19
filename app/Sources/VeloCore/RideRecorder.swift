@@ -11,6 +11,8 @@ public struct RideSample: Equatable, Sendable {
     /// Metres since the start.
     public var distance: Double
     public var lap: Int
+    /// Share of the power from the right pedal, in percent, if the power meter says.
+    public var rightBalance: Double? = nil
 }
 
 /// A lap covers one workout step.
@@ -116,10 +118,13 @@ public struct RideRecorder: Sendable {
         public var speed: Double
         /// Metres ridden so far.
         public var distance: Double
+        /// Share of the power from the right pedal, in percent, if the power meter says.
+        public var rightBalance: Double?
 
         public init(
             time: Date, timerSeconds: TimeInterval, isRunning: Bool, step: Int, power: Int,
-            cadence: Int, heartRate: Int?, speed: Double, distance: Double
+            cadence: Int, heartRate: Int?, speed: Double, distance: Double,
+            rightBalance: Double? = nil
         ) {
             self.time = time
             self.timerSeconds = timerSeconds
@@ -130,6 +135,7 @@ public struct RideRecorder: Sendable {
             self.heartRate = heartRate
             self.speed = speed
             self.distance = distance
+            self.rightBalance = rightBalance
         }
     }
 
@@ -204,7 +210,7 @@ public struct RideRecorder: Sendable {
             samples.append(RideSample(
                 time: Date(timeIntervalSince1970: second), power: moment.power,
                 cadence: moment.cadence, heartRate: moment.heartRate, speed: moment.speed,
-                distance: moment.distance, lap: laps.count))
+                distance: moment.distance, lap: laps.count, rightBalance: moment.rightBalance))
         }
     }
 
