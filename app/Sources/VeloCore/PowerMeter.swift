@@ -40,6 +40,15 @@ public enum PowerMeter: Codable, Hashable, Sendable {
         return powerMeters.isEmpty && hasTrainer ? .trainer : .unknown
     }
 
+    /// The meter from the manufacturer name that a Bluetooth device information service gives,
+    /// such as "Favero Electronics". The product is not told apart, so it is 0. `nil` if the
+    /// maker is not one of those listed.
+    public static func bluetooth(manufacturerName: String) -> PowerMeter? {
+        let name = manufacturerName.lowercased()
+        return makers.first { name.contains($0.value.lowercased()) }
+            .map { .onBike(manufacturer: $0.key, product: 0) }
+    }
+
     static func listed(manufacturer: Int, product: Int) -> PowerMeter {
         manufacturer == tacx ? .trainer : .onBike(manufacturer: manufacturer, product: product)
     }

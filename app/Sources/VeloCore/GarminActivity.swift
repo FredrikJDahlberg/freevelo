@@ -13,7 +13,8 @@ public enum GarminActivity {
     private static let cycling: UInt32 = 2
     /// A device info's source type and ANT+ device types.
     private static let antPlus: UInt32 = 1
-    private static let bikePower: UInt32 = 11
+    static let bluetoothLowEnergy: UInt32 = 3
+    static let bikePower: UInt32 = 11
     private static let fitnessEquipment: UInt32 = 17
 
     public struct Ride: Sendable {
@@ -29,7 +30,8 @@ public enum GarminActivity {
 
     private static func meter(_ messages: [FITWorkoutDecoder.Record]) -> PowerMeter {
         let sensors = messages.filter {
-            $0.number == Message.deviceInfo && $0.uint(25) ?? antPlus == antPlus
+            $0.number == Message.deviceInfo
+                && [antPlus, bluetoothLowEnergy].contains($0.uint(25) ?? antPlus)
         }
         let powerMeters = sensors.filter { $0.uint(1) == bikePower }.compactMap { sensor in
             sensor.uint(2).map {
@@ -42,7 +44,9 @@ public enum GarminActivity {
     }
 
     /// The cycling sessions of an activity file. Other sports give nothing.
-    public static func cyclingRides(in data: Data) throws -> [Ride] {
+    public static func cyclingRides(
+        in data: Data, source: RideEfforts.Source = .garmin
+    ) throws -> [Ride] {
         let messages = try FITWorkoutDecoder.readMessages([UInt8](data))
         guard messages.first(where: { $0.number == Message.fileID })?.uint(0) == activityFileType
         else { throw FITError.notActivity }
@@ -64,7 +68,7 @@ public enum GarminActivity {
                 return Ride(
                     start: began, meter: meter, points: points, distance: distance,
                     efforts: RideEfforts(
-                        source: .garmin, meter: meter, start: began,
+                        source: source, meter: meter, start: began,
                         timerSeconds: Double(session.uint(8) ?? 0) / 1000, distance: distance,
                         points: points))
             }

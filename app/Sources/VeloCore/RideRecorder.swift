@@ -11,6 +11,8 @@ public struct RideSample: Equatable, Sendable {
     /// Metres since the start.
     public var distance: Double
     public var lap: Int
+    /// Share of the power from the right pedal, in percent, if the power meter says.
+    public var rightBalance: Double? = nil
 }
 
 /// A lap covers one workout step.
@@ -40,6 +42,9 @@ public struct RideActivity: Sendable {
     public var samples: [RideSample]
     public var laps: [RideLap]
     public var events: [Event]
+    /// The power meter on the bike that measured the ride, if the recording knows it. The
+    /// trainer's own rides leave it out.
+    public var powerMeter: PowerMeter? = nil
 
     public var statistics: RideStatistics {
         RideStatistics(samples: samples, timerSeconds: timerSeconds, distance: distance)
@@ -113,10 +118,13 @@ public struct RideRecorder: Sendable {
         public var speed: Double
         /// Metres ridden so far.
         public var distance: Double
+        /// Share of the power from the right pedal, in percent, if the power meter says.
+        public var rightBalance: Double?
 
         public init(
             time: Date, timerSeconds: TimeInterval, isRunning: Bool, step: Int, power: Int,
-            cadence: Int, heartRate: Int?, speed: Double, distance: Double
+            cadence: Int, heartRate: Int?, speed: Double, distance: Double,
+            rightBalance: Double? = nil
         ) {
             self.time = time
             self.timerSeconds = timerSeconds
@@ -127,12 +135,15 @@ public struct RideRecorder: Sendable {
             self.heartRate = heartRate
             self.speed = speed
             self.distance = distance
+            self.rightBalance = rightBalance
         }
     }
 
     public let name: String
     public let start: Date
     public var isDemo = false
+    /// The power meter on the bike, once known, written into the ride.
+    public var powerMeter: PowerMeter?
 
     private var samples: [RideSample] = []
     private var laps: [RideLap] = []
@@ -150,6 +161,28 @@ public struct RideRecorder: Sendable {
         step = moment.step
         latest = moment
         latest.isRunning = true
+        update(moment)
+    }
+
+    /// Carries on a ride that was saved and then interrupted, as read back by
+    /// `FITActivityDecoder`. The time since its last record counts as a pause. The ride's last
+    /// lap is opened again and continues, whatever step `moment` is on, so it suits a ride with
+    /// a single step.
+    public init?(resuming ride: RideActivity, first moment: Moment) {
+        guard let last = ride.laps.last, !ride.samples.isEmpty else { return nil }
+        name = ride.name
+        start = ride.start
+        isDemo = ride.isDemo
+        powerMeter = ride.powerMeter
+        samples = ride.samples
+        laps = Array(ride.laps.dropLast())
+        events = ride.events
+        lapStart = (
+            last.start, ride.timerSeconds - last.timerSeconds, ride.distance - last.distance)
+        step = moment.step
+        // Not running, so that the update below records the timer starting again.
+        latest = moment
+        latest.isRunning = false
         update(moment)
     }
 
@@ -177,7 +210,7 @@ public struct RideRecorder: Sendable {
             samples.append(RideSample(
                 time: Date(timeIntervalSince1970: second), power: moment.power,
                 cadence: moment.cadence, heartRate: moment.heartRate, speed: moment.speed,
-                distance: moment.distance, lap: laps.count))
+                distance: moment.distance, lap: laps.count, rightBalance: moment.rightBalance))
         }
     }
 
@@ -193,7 +226,7 @@ public struct RideRecorder: Sendable {
         return RideActivity(
             name: name, isDemo: isDemo, start: start, end: latest.time,
             timerSeconds: latest.timerSeconds, distance: latest.distance,
-            samples: samples, laps: allLaps, events: allEvents)
+            samples: samples, laps: allLaps, events: allEvents, powerMeter: powerMeter)
     }
 
     private func lap(endingAt moment: Moment) -> RideLap {

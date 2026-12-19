@@ -9,6 +9,7 @@ public enum FITActivityDecoder {
         static let lap = 19
         static let record = 20
         static let event = 21
+        static let deviceInfo = 23
     }
 
     private static let activityFileType: UInt32 = 4
@@ -32,7 +33,7 @@ public enum FITActivityDecoder {
                     time: time, power: integer(message, 7) ?? 0,
                     cadence: integer(message, 4) ?? 0, heartRate: integer(message, 3),
                     speed: scaled(message, 6, by: 1000), distance: scaled(message, 5, by: 100),
-                    lap: laps.count))
+                    lap: laps.count, rightBalance: balance(message)))
             case Message.lap:
                 guard let lapStart = date(message, 2), let lapEnd = date(message, 253)
                 else { continue }
@@ -49,10 +50,25 @@ public enum FITActivityDecoder {
                 break
             }
         }
+        let sensor = messages.first {
+            $0.number == Message.deviceInfo && $0.uint(1) == GarminActivity.bikePower
+        }
+        let meter = sensor.flatMap { sensor in
+            sensor.uint(2).map {
+                PowerMeter.listed(manufacturer: Int($0), product: Int(sensor.uint(4) ?? 0))
+            }
+        }
         return RideActivity(
             name: name, isDemo: isDemo, start: start, end: end,
             timerSeconds: scaled(session, 8, by: 1000), distance: scaled(session, 9, by: 100),
-            samples: samples, laps: laps, events: events)
+            samples: samples, laps: laps, events: events, powerMeter: meter)
+    }
+
+    /// The right pedal's share in percent. Without the top bit the value is the left pedal's.
+    private static func balance(_ message: FITWorkoutDecoder.Record) -> Double? {
+        guard let value = message.uint(30), value != 0xFF else { return nil }
+        let percent = Double(value & 0x7F)
+        return value & 0x80 != 0 ? percent : 100 - percent
     }
 
     private static func integer(_ message: FITWorkoutDecoder.Record, _ field: Int) -> Int? {

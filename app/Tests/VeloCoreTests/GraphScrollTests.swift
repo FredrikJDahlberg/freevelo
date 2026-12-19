@@ -67,3 +67,14 @@ import Testing
         #expect(graph.offset(cursor: 450) == 0)
     }
 }
+
+@Suite struct GraphScrollOverrunTests {
+    @Test func graphGrowsAtTheSameScalePastItsEstimate() {
+        let fit = GraphScroll(stepSeconds: [300], viewWidth: 500)
+        #expect(!fit.scrolls)
+        let run = fit.extended(estimate: 300, to: 600)
+        #expect(run.contentWidth == 1000)
+        #expect(run.scrolls)
+        #expect(fit.extended(estimate: 300, to: 200) == fit)
+    }
+}

@@ -20,9 +20,13 @@ public struct WorkoutEngine: Sendable {
     private var holds = 0
     private var beforeHold = (state: State.paused, isAutoPaused: false)
     public private(set) var state = State.ready
+    /// True once `finish` has ended the workout with steps left to ride.
+    public private(set) var endedEarly = false
     public private(set) var stepIndex = 0
     public private(set) var stepElapsed: TimeInterval = 0
     public private(set) var stepDistance = 0.0
+    /// Seconds that finished lap-button steps ran beyond their estimates, by step index.
+    private var overrunSeconds: [Int: TimeInterval] = [:]
     /// Time spent riding, excluding pauses.
     public private(set) var totalElapsed: TimeInterval = 0
     /// Scales every power target, in percent.
@@ -47,6 +51,14 @@ public struct WorkoutEngine: Sendable {
             reset()
         }
         state = .running
+        clearInterruptions()
+    }
+
+    /// Ends the workout where it stands. The current step and those after it stay undone.
+    public mutating func finish() {
+        guard isActive else { return }
+        state = .finished
+        endedEarly = true
         clearInterruptions()
     }
 
@@ -110,10 +122,12 @@ public struct WorkoutEngine: Sendable {
     /// Abandons progress and returns to the start.
     public mutating func reset() {
         state = .ready
+        endedEarly = false
         stepIndex = 0
         stepElapsed = 0
         stepDistance = 0
         totalElapsed = 0
+        overrunSeconds = [:]
         clearInterruptions()
     }
 
@@ -154,6 +168,7 @@ public struct WorkoutEngine: Sendable {
     public mutating func back() {
         guard isActive else { return }
         if stepElapsed <= 3 && stepIndex > 0 { stepIndex -= 1 }
+        overrunSeconds[stepIndex] = nil
         stepElapsed = 0
         stepDistance = 0
     }
@@ -163,6 +178,9 @@ public struct WorkoutEngine: Sendable {
             state = .finished
             clearInterruptions()
             return
+        }
+        if currentStep.duration == .open, stepElapsed > currentStep.estimatedSeconds {
+            overrunSeconds[stepIndex] = stepElapsed - currentStep.estimatedSeconds
         }
         stepIndex += 1
         stepElapsed = 0
@@ -183,9 +201,14 @@ public struct WorkoutEngine: Sendable {
         targetRange(profile).map { Int((($0.lowerBound + $0.upperBound) / 2).rounded()) }
     }
 
+    /// Whether a step has been left behind, by riding it or skipping it.
+    public func isDone(step index: Int) -> Bool {
+        index < stepIndex || (state == .finished && !endedEarly)
+    }
+
     /// How far through the current step, from 0 to 1.
     public var stepProgress: Double {
-        if state == .finished { return 1 }
+        if state == .finished && !endedEarly { return 1 }
         let progress =
             switch currentStep.duration {
             case .time(let length): stepElapsed / max(length, 0.001)
@@ -195,16 +218,27 @@ public struct WorkoutEngine: Sendable {
         return min(max(progress, 0), 1)
     }
 
-    /// Position on the workout's estimated timeline, for drawing progress. A lap-button step at
-    /// the end may go on past the estimate.
+    /// How long each step takes on the timeline: its estimate, or for a lap-button step that ran
+    /// on (or is running on) the time it really took.
+    public var stepLengths: [TimeInterval] {
+        workout.steps.enumerated().map { index, step in
+            var length = step.estimatedSeconds + (overrunSeconds[index] ?? 0)
+            if index == stepIndex, isActive || state == .finished, step.duration == .open {
+                length = max(length, stepElapsed)
+            }
+            return length
+        }
+    }
+
+    /// Position on the timeline of `stepLengths`, for drawing progress.
     public var position: TimeInterval {
-        let before = workout.steps[..<stepIndex].reduce(0) { $0 + $1.estimatedSeconds }
+        let lengths = stepLengths
+        let before = lengths[..<stepIndex].reduce(0, +)
         let inStep = stepProgress * currentStep.estimatedSeconds
-        let overruns = currentStep.duration == .open && nextStep == nil
-        return before + (overruns ? max(inStep, stepElapsed) : inStep)
+        return before + (currentStep.duration == .open ? max(inStep, stepElapsed) : inStep)
     }
 
     public var remainingSeconds: TimeInterval {
-        max(workout.estimatedSeconds - position, 0)
+        max(stepLengths.reduce(0, +) - position, 0)
     }
 }

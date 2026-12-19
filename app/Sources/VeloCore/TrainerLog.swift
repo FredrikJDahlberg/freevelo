@@ -12,9 +12,14 @@ public struct TrainerLog: Sendable {
         self.file = file
     }
 
-    /// `~/Library/Logs/FreeVelo/trainer.log`.
+    /// `~/Library/Logs/FreeVelo/trainer.log` on the Mac; `Logs/trainer.log` in the iPad app's
+    /// Documents folder, which the Files app shows.
     public static var standard: TrainerLog {
+#if os(macOS)
         TrainerLog(file: URL.libraryDirectory.appending(path: "Logs/FreeVelo/trainer.log"))
+#else
+        TrainerLog(file: URL.documentsDirectory.appending(path: "Logs/trainer.log"))
+#endif
     }
 
     public var previousFile: URL {
@@ -97,6 +102,9 @@ public enum FTMSText {
         case 0x11 where bytes.count >= 7:
             let grade = Double(signed(bytes, at: 3)) / 100
             return "road simulation, grade \(grade) %"
+        case 0x04 where bytes.count == 2: return "resistance level \(Double(bytes[1]) / 10)"
+        case 0x08 where bytes.count >= 2 && bytes[1] == 0x01: return "stop"
+        case 0x08 where bytes.count >= 2 && bytes[1] == 0x02: return "pause"
         case let opcode?: return operation(opcode)
         case nil: return "empty command"
         }
@@ -157,6 +165,7 @@ public enum FTMSText {
         case 0x07: "target resistance changed"
         case 0x08: "target power changed"
         case 0x12: "road simulation changed"
+        case 0x14: "spin down"
         case 0xFF: "control permission lost"
         case let opcode?: String(format: "status 0x%02x", opcode)
         case nil: "empty status"
@@ -166,9 +175,14 @@ public enum FTMSText {
     private static func operation(_ opcode: UInt8) -> String {
         switch opcode {
         case 0x00: "request control"
+        case 0x01: "reset"
+        case 0x04: "set resistance level"
         case 0x05: "set target power"
         case 0x07: "start"
+        case 0x08: "stop or pause"
         case 0x11: "set road simulation"
+        case 0x12: "set wheel circumference"
+        case 0x13: "spin down"
         default: String(format: "operation 0x%02x", opcode)
         }
     }

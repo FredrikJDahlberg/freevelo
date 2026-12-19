@@ -4,12 +4,13 @@
 
 Software for riding a smart trainer, written for and tested with the Tacx Flux 2 (firmware 3.3.45). Other trainers
 that support the standard Bluetooth Fitness Machine service may work, but have not been tried. It consists of two
-independent programs:
+independent programs, and a tool to examine a trainer:
 
 | Program | What it is | Folder |
 |---|---|---|
 | Workout app | A Mac app for structured workouts | `app/` |
 | 3D ride | A browser prototype of a virtual ride up the Stelvio | `site/` |
+| [Trainer Diagnostics](#trainer-diagnostics) | A Mac app that checks what a trainer offers and how it behaves | `app/` |
 
 The workout app has been ridden on a Flux 2 in ERG and resistance modes. The Stelvio ride has connected to it and sent
 road simulation; a full ride has not been checked. [ISSUES.md](ISSUES.md) lists what is unverified, known defects,
@@ -62,7 +63,8 @@ To ride without a workout, choose **Free Ride**. It lasts until you press **End*
 set the power the trainer holds in steps of 10 W; in resistance mode, set the resistance.
 
 To find your FTP, ride **Ramp Test**: the target rises by 20 W every minute. When you can no
-longer hold it, stop pedaling and press **End**. The app shows 75 % of your best minute as the
+longer hold it, stop pedaling, and the test ends after 5 s. In the warm up, the first minute of the
+ramp and the cool down, stopping only pauses it. The app shows 75 % of your best minute as the
 estimate, which you can enter in Settings.
 
 Under **FTP Estimate from Your Rides**, Settings also estimates FTP from the best efforts of
@@ -132,7 +134,39 @@ cd app
 swift test
 ```
 
-The tests cover the platform-independent logic in `Sources/VeloCore`.
+The tests cover the platform-independent logic in `Sources/VeloCore` and `Sources/DiagnosticsCore`.
+
+## Trainer Diagnostics
+
+A separate Mac app that examines an FTMS trainer. It shows what the trainer offers, its live
+readings and every message that passes, and sends single commands by hand. Unlike FreeVelo it never
+retries or takes control by itself, so you see what the trainer does.
+
+```sh
+cd app
+./build-diagnostics.sh && open "build/Trainer Diagnostics.app"
+```
+
+Quit FreeVelo and other apps that use the trainer first. **Use Simulated Trainer** tries the app
+without one.
+
+| Check | What it finds out | Pedal? |
+|---|---|---|
+| Services | Whether the trainer offers what the Bluetooth fitness machine standard asks for | No |
+| Control | Whether it gives control and accepts each kind of command, and how fast it replies | No |
+| Connection | Gaps in the data, weak signal and lost connections, over 1 to 60 min | Either |
+| ERG Response | How fast and how closely it follows three power targets, by its own readings | Yes |
+| Reconnection | Whether it still gives control after disconnecting and connecting again | No |
+
+All but **ERG Response** have been run on a Flux 2. Needs macOS 14 or later and a Swift 6 toolchain,
+like the workout app.
+
+A check that sets a load takes it off at the end, when stopped, and if you stop pedaling. In
+**Reconnection**, staying connected for less than 3 s after the release can leave a Flux 2 refusing
+control until its power is unplugged.
+
+**Save Report…** writes the findings as Markdown. The log, with every data packet, is
+`~/Library/Logs/FreeVelo Diagnostics/diagnostics.log`.
 
 ## 3D ride
 

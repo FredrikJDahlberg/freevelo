@@ -6,6 +6,8 @@ public struct RideEfforts: Codable, Equatable, Sendable {
     /// differently.
     public enum Source: String, Codable, Sendable {
         case garmin, freeVelo
+        /// A phone recording one power meter, such as the Power Recorder app.
+        case recorder
     }
 
     /// The durations, in seconds, that the power curve is fitted to.

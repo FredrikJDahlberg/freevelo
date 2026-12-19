@@ -131,3 +131,113 @@ private func recordedRide() -> RideRecorder {
         }
     }
 }
+
+@Suite struct RideResumeTests {
+    @Test func carriesOnASavedRide() throws {
+        var first = RideRecorder(name: "Test", first: moment(0, timer: 0))
+        for tick in 1...120 {
+            let t = Double(tick) / 4
+            first.update(moment(t, timer: t, power: 100))
+        }
+        // Saved, read back, and the app relaunched 100 s after the ride began.
+        let saved = try #require(first.activity)
+        let read = try FITActivityDecoder.decode(
+            FITActivityEncoder.encode(saved), name: "Test", isDemo: false)
+        let resumedAt = moment(100, timer: read.timerSeconds, power: 250)
+        var recorder = try #require(RideRecorder(resuming: read, first: resumedAt))
+        for tick in 1...80 {
+            let t = Double(tick) / 4
+            recorder.update(moment(100 + t, timer: read.timerSeconds + t, power: 250))
+        }
+        let ride = try #require(recorder.activity)
+        #expect(ride.start == read.start)
+        #expect(ride.timerSeconds == read.timerSeconds + 20)
+        #expect(Set(ride.samples.map(\.time)).count == ride.samples.count)
+        #expect(ride.samples.count > read.samples.count)
+        #expect(ride.samples.allSatisfy { $0.lap == 0 })
+        #expect(ride.laps.count == 1)
+        #expect(ride.laps[0].start == read.start)
+        #expect(ride.laps[0].timerSeconds == ride.timerSeconds)
+        // The gap is a pause: the timer stopped, then started again, then stopped.
+        #expect(ride.events.map(\.running) == [true, false, true, false])
+        // And the result is a file that reads back.
+        let again = try FITActivityDecoder.decode(
+            FITActivityEncoder.encode(ride), name: "Test", isDemo: false)
+        #expect(again.samples.count == ride.samples.count)
+    }
+
+    @Test func cannotResumeAnEmptyRide() {
+        let empty = RideActivity(
+            name: "x", isDemo: false, start: begin, end: begin, timerSeconds: 0, distance: 0,
+            samples: [], laps: [], events: [])
+        #expect(RideRecorder(resuming: empty, first: moment(1, timer: 0)) == nil)
+    }
+}
+
+@Suite struct RideMeterTests {
+    private func ride(meter: PowerMeter?) throws -> RideActivity {
+        var recorder = RideRecorder(name: "Test", first: moment(0, timer: 0, power: 150))
+        recorder.powerMeter = meter
+        for tick in 1...60 { recorder.update(moment(Double(tick), timer: Double(tick), power: 150)) }
+        return try #require(recorder.activity)
+    }
+
+    @Test func writesTheMeterIntoTheFileAndReadsItBack() throws {
+        let favero = PowerMeter.onBike(manufacturer: 263, product: 0)
+        let data = FITActivityEncoder.encode(try ride(meter: favero))
+        let decoded = try FITActivityDecoder.decode(data, name: "x", isDemo: false)
+        #expect(decoded.powerMeter == favero)
+        // The same file read as a Garmin device's: the meter is known there too.
+        let garmin = try GarminActivity.cyclingRides(in: data)
+        #expect(garmin.first?.meter == favero)
+    }
+
+    @Test func leavesOutWhatItDoesNotKnow() throws {
+        let data = FITActivityEncoder.encode(try ride(meter: nil))
+        #expect(try FITActivityDecoder.decode(data, name: "x", isDemo: false).powerMeter == nil)
+        let messages = try FITWorkoutDecoder.readMessages([UInt8](data))
+        #expect(!messages.contains { $0.number == 23 })
+    }
+
+    @Test func aResumedRideKeepsItsMeter() throws {
+        let favero = PowerMeter.onBike(manufacturer: 263, product: 0)
+        let saved = try ride(meter: favero)
+        let resumed = try #require(RideRecorder(resuming: saved, first: moment(70, timer: 61)))
+        #expect(resumed.activity?.powerMeter == favero)
+    }
+
+    @Test func namesTheMakerFromABluetoothName() {
+        #expect(PowerMeter.bluetooth(manufacturerName: "Favero Electronics Srl")
+            == .onBike(manufacturer: 263, product: 0))
+        #expect(PowerMeter.bluetooth(manufacturerName: "Nobody") == nil)
+    }
+}
+
+@Suite struct RideBalanceTests {
+    @Test func balanceSurvivesTheFile() throws {
+        var recorder = RideRecorder(
+            name: "Balance",
+            first: RideRecorder.Moment(
+                time: begin, timerSeconds: 0, isRunning: true, step: 0, power: 200, cadence: 90,
+                heartRate: nil, speed: 0, distance: 0, rightBalance: 44.2))
+        for second in 1...5 {
+            recorder.update(RideRecorder.Moment(
+                time: begin.addingTimeInterval(Double(second)), timerSeconds: Double(second),
+                isRunning: true, step: 0, power: 200, cadence: 90, heartRate: nil, speed: 0,
+                distance: 0, rightBalance: second == 3 ? nil : 44.2))
+        }
+        let ride = try #require(recorder.activity)
+        let data = FITActivityEncoder.encode(ride)
+        let messages = try FITWorkoutDecoder.readMessages([UInt8](data))
+        let records = messages.filter { $0.number == 20 }
+        #expect(records.first?.uint(30).map(Int.init) == 0x80 | 44)  // right pedal, 44 %
+        #expect(records[3].uint(30).map(Int.init) == nil)  // no reading, no field
+
+        let back = try FITActivityDecoder.decode(data, name: "Balance", isDemo: false)
+        #expect(back.samples.map(\.rightBalance) == [44, 44, 44, nil, 44, 44])
+    }
+
+    @Test func aValueWithoutTheRightFlagIsTheLeftPedals() {
+        #expect(FITActivityEncoder.balanceByte(56) == 0x80 | 56)
+    }
+}

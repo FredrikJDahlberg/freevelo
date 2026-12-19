@@ -11,6 +11,7 @@ public enum FITActivityEncoder {
         static let record = 20
         static let event = 21
         static let activity = 34
+        static let deviceInfo = 23
     }
 
     private static let cycling: UInt8 = 2
@@ -25,6 +26,7 @@ public enum FITActivityEncoder {
             .uint32z(3, 1),
             .uint32(4, FITWriter.timestamp(ride.start)),
         ])
+        writePowerMeter(ride, to: &file)
         writeTimeline(ride, to: &file)
         writeSession(ride, to: &file)
 
@@ -39,6 +41,20 @@ public enum FITActivityEncoder {
             .uint32(5, end + timeZone.secondsFromGMT(for: ride.end)),
         ])
         return file.data
+    }
+
+    /// Names the power meter as a Garmin device does, so that the file's meter is known when it
+    /// is read back: a bike power sensor, connected over Bluetooth low energy.
+    private static func writePowerMeter(_ ride: RideActivity, to file: inout FITWriter) {
+        guard case .onBike(let manufacturer, let product)? = ride.powerMeter else { return }
+        file.write(message: Message.deviceInfo, local: 6, [
+            .uint32(253, FITWriter.timestamp(ride.start)),
+            .uint8(0, 1),  // device index
+            .uint8(1, Int(GarminActivity.bikePower)),
+            .uint16(2, manufacturer),
+            .uint16(4, product),
+            .enumeration(25, UInt8(GarminActivity.bluetoothLowEnergy)),
+        ])
     }
 
     /// Timer events, one record a second, and each lap after its last record.
@@ -79,6 +95,7 @@ public enum FITActivityEncoder {
                 .uint16(7, sample.power),
                 .uint8(4, sample.cadence),
                 .uint8(3, sample.heartRate),
+                .uint8(30, sample.rightBalance.map(balanceByte)),
             ])
         }
         writeEvents(through: ride.end, includingStops: true)
@@ -145,6 +162,12 @@ public enum FITActivityEncoder {
             .uint16(34, totals.normalizedPower),
             .uint32(48, totals.work),
         ])
+    }
+
+    /// Left/right balance as FIT stores it: the right pedal's share in percent, with the top bit
+    /// set to say that it is the right one.
+    static func balanceByte(_ right: Double) -> Int {
+        0x80 | min(max(Int(right.rounded()), 0), 100)
     }
 
     private static func milliseconds(_ seconds: TimeInterval) -> Int {
