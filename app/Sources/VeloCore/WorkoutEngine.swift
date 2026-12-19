@@ -20,6 +20,8 @@ public struct WorkoutEngine: Sendable {
     private var holds = 0
     private var beforeHold = (state: State.paused, isAutoPaused: false)
     public private(set) var state = State.ready
+    /// True once `finish` has ended the workout with steps left to ride.
+    public private(set) var endedEarly = false
     public private(set) var stepIndex = 0
     public private(set) var stepElapsed: TimeInterval = 0
     public private(set) var stepDistance = 0.0
@@ -52,10 +54,11 @@ public struct WorkoutEngine: Sendable {
         clearInterruptions()
     }
 
-    /// Ends the workout where it stands, as if its last step had been completed.
+    /// Ends the workout where it stands. The current step and those after it stay undone.
     public mutating func finish() {
         guard isActive else { return }
         state = .finished
+        endedEarly = true
         clearInterruptions()
     }
 
@@ -119,6 +122,7 @@ public struct WorkoutEngine: Sendable {
     /// Abandons progress and returns to the start.
     public mutating func reset() {
         state = .ready
+        endedEarly = false
         stepIndex = 0
         stepElapsed = 0
         stepDistance = 0
@@ -197,9 +201,14 @@ public struct WorkoutEngine: Sendable {
         targetRange(profile).map { Int((($0.lowerBound + $0.upperBound) / 2).rounded()) }
     }
 
+    /// Whether a step has been left behind, by riding it or skipping it.
+    public func isDone(step index: Int) -> Bool {
+        index < stepIndex || (state == .finished && !endedEarly)
+    }
+
     /// How far through the current step, from 0 to 1.
     public var stepProgress: Double {
-        if state == .finished { return 1 }
+        if state == .finished && !endedEarly { return 1 }
         let progress =
             switch currentStep.duration {
             case .time(let length): stepElapsed / max(length, 0.001)

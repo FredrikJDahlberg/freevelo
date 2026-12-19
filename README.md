@@ -63,7 +63,8 @@ To ride without a workout, choose **Free Ride**. It lasts until you press **End*
 set the power the trainer holds in steps of 10 W; in resistance mode, set the resistance.
 
 To find your FTP, ride **Ramp Test**: the target rises by 20 W every minute. When you can no
-longer hold it, stop pedaling and press **End**. The app shows 75 % of your best minute as the
+longer hold it, stop pedaling, and the test ends after 5 s. In the warm up, the first minute of the
+ramp and the cool down, stopping only pauses it. The app shows 75 % of your best minute as the
 estimate, which you can enter in Settings.
 
 Under **FTP Estimate from Your Rides**, Settings also estimates FTP from the best efforts of

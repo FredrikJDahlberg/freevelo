@@ -110,3 +110,99 @@ private func sample(_ name: String) throws -> Workout {
         #expect(FTPTestResult.estimate(in: BuiltInWorkouts.rampTest, samples: samples) == nil)
     }
 }
+
+@Suite struct RampTestStopTests {
+    /// A ramp test being ridden, in the given step, ticked four times a second as in the app.
+    private struct Ride {
+        var engine = WorkoutEngine(workout: BuiltInWorkouts.rampTest)
+        var stop = RampTestStop()
+        var autoPause = true
+
+        init(step: Int, workout: Workout = BuiltInWorkouts.rampTest) {
+            engine = WorkoutEngine(workout: workout)
+            engine.start()
+            _ = ride(1, pedaling: true)
+            for _ in 0..<step { engine.skip() }
+        }
+
+        /// Seconds until the test should end, or `nil` if it goes on throughout.
+        mutating func ride(_ seconds: Double, pedaling: Bool, known: Bool = true) -> Double? {
+            for tick in 1...Int(seconds * 4) {
+                if stop.update(engine, isPedaling: pedaling, isKnown: known, seconds: 0.25) {
+                    engine.finish()
+                    return Double(tick) / 4
+                }
+                if autoPause || engine.isAutoPaused {
+                    engine.updateAutoPause(pedaling: pedaling, seconds: 0.25)
+                }
+                engine.tick(seconds: 0.25, metres: 0)
+            }
+            return nil
+        }
+    }
+
+    @Test(arguments: [true, false]) func endsFiveSecondsAfterTheRiderStops(autoPause: Bool) {
+        var ride = Ride(step: 5)
+        ride.autoPause = autoPause
+        #expect(ride.ride(10, pedaling: true) == nil)
+        #expect(ride.ride(20, pedaling: false) == 5)
+        #expect(ride.engine.state == .finished)
+        #expect(ride.engine.stepIndex == 5)
+        // The step given up in and the ones after it are not done.
+        #expect(ride.engine.isDone(step: 4))
+        #expect(!ride.engine.isDone(step: 5) && !ride.engine.isDone(step: 21))
+        #expect(ride.engine.stepProgress < 0.5)
+        ride.engine.start()
+        #expect(!ride.engine.endedEarly && ride.engine.stepIndex == 0)
+    }
+
+    @Test func survivesABriefStop() {
+        var ride = Ride(step: 5)
+        #expect(ride.ride(4.5, pedaling: false) == nil)
+        #expect(ride.engine.isAutoPaused)
+        #expect(ride.ride(1, pedaling: true) == nil)
+        // The count starts over, also within the automatic pause.
+        #expect(ride.ride(4.5, pedaling: false) == nil)
+        #expect(ride.ride(3, pedaling: true) == nil)
+        #expect(ride.engine.state == .running)
+    }
+
+    @Test(arguments: [0, 1, 21]) func onlyPausesOffTheTellingRamp(step: Int) {
+        var ride = Ride(step: step)
+        #expect(ride.ride(30, pedaling: false) == nil)
+        #expect(ride.engine.isAutoPaused)
+    }
+
+    @Test func aLostTrainerDoesNotEndIt() {
+        var ride = Ride(step: 5)
+        ride.engine.pauseAutomatically()
+        #expect(ride.ride(30, pedaling: false, known: false) == nil)
+        // It is back, with the rider still waiting.
+        #expect(ride.ride(30, pedaling: false) == nil)
+        #expect(ride.ride(3, pedaling: true) == nil)
+        #expect(ride.engine.state == .running)
+        #expect(ride.ride(30, pedaling: false) == 5)
+    }
+
+    @Test func aPauseOrAQuestionDoesNotEndIt() {
+        var paused = Ride(step: 5)
+        paused.engine.pause()
+        #expect(paused.ride(30, pedaling: false) == nil)
+        var held = Ride(step: 5)
+        held.engine.hold()
+        #expect(held.ride(30, pedaling: false) == nil)
+    }
+
+    @Test func aTestRiddenToTheEndIsAllDone() {
+        var engine = WorkoutEngine(workout: BuiltInWorkouts.rampTest)
+        engine.start()
+        for _ in BuiltInWorkouts.rampTest.steps { engine.skip() }
+        #expect(engine.state == .finished && !engine.endedEarly)
+        #expect(engine.isDone(step: 21) && engine.stepProgress == 1)
+    }
+
+    @Test func otherWorkoutsGoOn() {
+        var ride = Ride(step: 2, workout: BuiltInWorkouts.vo2max)
+        #expect(ride.ride(30, pedaling: false) == nil)
+    }
+}

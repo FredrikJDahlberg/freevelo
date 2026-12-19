@@ -598,7 +598,7 @@ private struct StepList: View {
 
     private func row(_ index: Int, _ step: WorkoutStep) -> some View {
         let current = index == engine.stepIndex && engine.state != .finished
-        let done = engine.state == .finished || index < engine.stepIndex
+        let done = engine.isDone(step: index)
         let range = step.power?.wattRange(profile)
         let scale = Double(engine.intensity) / 100
         let scaled = freeRidePower
@@ -629,7 +629,8 @@ private struct StepList: View {
                     + "\(profile.zone(watts: ($0.lowerBound + $0.upperBound) / 2))"
             } ?? step.heartRate?.text ?? "no power target",
             Spoken.duration(step.duration),
-            done ? "done" : current ? "current step" : "to come",
+            done ? "done" : current ? "current step"
+                : engine.state == .finished ? "not completed" : "to come",
         ].joined(separator: ", "))
         .accessibilityAddTraits(current ? .isSelected : [])
     }

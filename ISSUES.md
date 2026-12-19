@@ -146,6 +146,10 @@ What the Connection Check showed:
 
 The heart rate strap has been tested: choosing it, reconnecting automatically, including after Bluetooth is turned off and on, and forgetting it.
 
+### Ramp test that ends by itself
+
+**Ramp Test** ends 5 s after the rider stops pedaling, from the second minute of the ramp up to the cool down. Not yet ridden with the trainer. Check that a stop in the warm up only pauses, that giving up on the ramp ends the test with the FTP estimate on screen, and that the flywheel running down does not delay it much.
+
 ### Faster setup after connecting
 
 From the link coming up to the request for control took 10.4–13.4 s at the five connections logged on 2026-12-13 and 14, most of it spent on requests for the log. Since 2026-12-19 those wait until the trainer has accepted its first mode. Not yet tried with the trainer. In `trainer.log`, compare the times of `Connected, looking for services` and `Send request control`, and check that the services, device information, features and `Notifications from 2A63 on` still follow, with no `No reply yet to` among them.
@@ -287,7 +291,6 @@ Where the app departs from Apple's Human Interface Guidelines. Found by reading 
 |---|---|
 | Medium | 3 s power smoothing and watts above or below target |
 | Medium | Gentler ERG at low cadence |
-| Medium | [Ramp test that ends when pedaling stops](#ramp-test-that-ends-when-pedaling-stops) |
 | Postponed | Heart rate mode |
 | Low | Heart rate zones |
 | Low | `.zwo` import, resistance level and virtual shifting modes |
@@ -311,20 +314,6 @@ lasts, whatever mode is selected, and leave the rider's mode as it was afterward
 | 3 | The ride screen, step summaries and VoiceOver show the grade where a power target would be. |
 | 4 | Power Check's steps 12–14 get grades of 0, 2 and 5 %; update their notes, its test and [TESTPLAN.md](TESTPLAN.md). |
 | 5 | Send a grade step to the Edge 1030 Plus and see what it does with it, before relying on it there. |
-
-### Ramp test that ends when pedaling stops
-
-Now the rider has to press **End** after stopping. Auto-pause only pauses the test, so pedaling
-again carries on with the ramp at its high target. Instead, stopping during the ramp should
-finish the built-in **Ramp Test**, which saves the ride and leaves the FTP estimate on screen.
-
-| Step | Work |
-|---|---|
-| 1 | A way for `WorkoutEngine` to finish a workout early, and a timer for the stop: no power and no cadence, by auto-pause's limits, for 10 s. A shorter delay risks ending the test on a brief stop, which cannot be undone. The timer counts on through an automatic pause and works with auto-pause off. |
-| 2 | Apply it only to the built-in test, from `RampTestResult.firstTellingStep` up to the cool down. A stop in the warm up, the first ramp minute or the cool down behaves as now. |
-| 3 | Never end the test for a lost trainer, a pause made with **Pause** or a question about the ride. Check what the readings show when the trainer stops sending but stays connected, so that this does not count as stopping. |
-| 4 | Update the ramp steps' note and the README, which say to press **End**. See that the finished screen shows the estimate and does not mark the unridden steps as done. |
-| 5 | Tests in `VeloCore` for the delay, the steps it applies to and the interruptions that must not end the test. Then ride it on the trainer. |
 
 ### Trainer settings
 

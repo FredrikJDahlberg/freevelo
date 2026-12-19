@@ -19,7 +19,7 @@ public enum BuiltInWorkouts {
         ] + stride(from: 120.0, through: 500, by: 20).enumerated().map { index, watts in
             WorkoutStep(
                 name: "Ramp \(index + 1)", duration: .time(60), power: .watts(watts...watts),
-                note: "Hold on as long as you can. When you cannot, stop pedaling and press End.",
+                note: "Hold on as long as you can. When you cannot, stop pedaling: the test ends by itself.",
                 intensity: .interval)
         } + [
             WorkoutStep(

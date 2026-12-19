@@ -273,6 +273,8 @@ final class AppModel {
     /// The target given to the trainer in ERG mode: the step's, after the entry ramp.
     private var ergTarget: Int?
     private var ergEntry = ErgEntry()
+    /// Ends the ramp test once the rider has stopped, so that End need not be pressed.
+    private var rampStop = RampTestStop()
 
     func tick(_ dt: TimeInterval) {
         // Without a power source the workout cannot continue. It goes on once the rider pedals
@@ -291,12 +293,17 @@ final class AppModel {
         // A strap takes priority over a heart rate relayed by the trainer, also in demo mode.
         heartRate = heartRateMonitor.reading() ?? heartRate
 
-        updateRampStop(dt)
-
+        // Either reading counts, in case the trainer reports no cadence.
+        let isPedaling = power >= 20 || cadence >= 20
+        // Zero readings from a lost or silent trainer are not the rider stopping.
+        if rampStop.update(
+            engine, isPedaling: isPedaling,
+            isKnown: !demoMode && trainer.isConnected && trainer.isResponding, seconds: dt) {
+            engine.finish()
+        }
         // With auto-pause off, only a pause made for want of a power source ends by itself.
         if autoPause || engine.isAutoPaused {
-            // Either reading counts, in case the trainer reports no cadence.
-            engine.updateAutoPause(pedaling: power >= 20 || cadence >= 20, seconds: dt)
+            engine.updateAutoPause(pedaling: isPedaling, seconds: dt)
         }
 
         let metres = ride.step(watts: Double(trainerPower), riderMass: Double(weight), dt: dt)
@@ -323,33 +330,6 @@ final class AppModel {
             ? target
             : ergEntry.watts(target: target, cadence: cadence, power: power, seconds: dt)
         trainer.apply(trainerMode)
-    }
-
-    /// How long the rider has not pedaled during the ramp test, once they have.
-    private var rampStopped: TimeInterval = 0
-    private var rampPedaled = false
-    /// The ramp test ends when the rider stops pedaling for this long, so End need not be pressed.
-    /// Only with a trainer connected: a lost connection, a silent trainer or a demo rider is not the rider stopping.
-    static let rampStopDelay: TimeInterval = 2
-
-    private func updateRampStop(_ dt: TimeInterval) {
-        guard engine.workout.id == BuiltInWorkouts.rampTest.id, engine.state == .running,
-              trainer.isConnected, trainer.isResponding, !demoMode
-        else {
-            rampStopped = 0
-            if engine.state == .ready || engine.state == .finished { rampPedaled = false }
-            return
-        }
-        if power >= 20 || cadence >= 20 {
-            rampPedaled = true
-            rampStopped = 0
-        } else if rampPedaled {
-            rampStopped += dt
-            if rampStopped >= Self.rampStopDelay {
-                rampStopped = 0
-                engine.finish()
-            }
-        }
     }
 
     /// Notes in the trainer log what the ride asks of the trainer, whenever that changes.
